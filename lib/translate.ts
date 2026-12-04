@@ -379,7 +379,18 @@ async function readStored(url: string): Promise<Translation | null> {
 
   const cloud = await readCloudTranslation(keyOf(url), url);
   if (cloud) return cloud;
-  return embeddedTranslation(url);
+
+  const embedded = embeddedTranslation(url);
+  if (embedded) {
+    // Build-time editions are embedded in the Worker; seed them into D1 on
+    // first read so every isolate sees the same durable copy.
+    try {
+      await writeCloudTranslation(keyOf(url), embedded);
+    } catch {
+      /* the embedded copy is still enough to serve this request */
+    }
+  }
+  return embedded;
 }
 
 async function writeStored(translation: Translation): Promise<void> {

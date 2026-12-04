@@ -5,11 +5,13 @@ import { ensureTranslation, readTranslation } from '@/lib/translate';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
-export async function GET(request: Request) {
-  const url = new URL(request.url).searchParams.get('url');
+const headers = { 'cache-control': 'no-store' };
+
+async function respond(url: string | null, wait: boolean) {
   if (!url || !isAllowedUrl(url)) {
-    return NextResponse.json({ error: 'url-not-allowed' }, { status: 400 });
+    return NextResponse.json({ error: 'url-not-allowed' }, { status: 400, headers });
   }
 
   try {
@@ -17,21 +19,33 @@ export async function GET(request: Request) {
     if (!result.ok || !result.article) {
       return NextResponse.json(
         { ready: false, reason: result.reason ?? 'unavailable' },
-        { headers: { 'cache-control': 'no-store' } },
+        { headers },
       );
     }
 
     const existing = await readTranslation(result.article);
     if (existing) {
-      return NextResponse.json(
-        { ready: true, translation: existing },
-        { headers: { 'cache-control': 'no-store' } },
-      );
+      return NextResponse.json({ ready: true, translation: existing }, { headers });
     }
 
-    // Start it and let the reader keep reading the English text meanwhile.
-    // `after` maps to the Workers `waitUntil`, so the translation survives
-    // the response instead of being cancelled with the request.
+    if (wait) {
+      // A translation takes longer than the 30 seconds Workers keep a
+      // `waitUntil` task alive. Holding this request open is deliberate: the
+      // reader already has the English text, and the poll swaps in Arabic when
+      // this promise resolves.
+      try {
+        const translation = await ensureTranslation(result.article);
+        return NextResponse.json({ ready: true, translation }, { headers });
+      } catch (error) {
+        const reason =
+          error instanceof Error && 'code' in error
+            ? String((error as { code?: unknown }).code ?? 'translation-failed')
+            : 'translation-failed';
+        return NextResponse.json({ ready: false, reason }, { status: 502, headers });
+      }
+    }
+
+    // Legacy GET callers may ask for the old fire-and-forget behaviour.
     after(async () => {
       try {
         await ensureTranslation(result.article!);
@@ -41,12 +55,27 @@ export async function GET(request: Request) {
     });
     return NextResponse.json(
       { ready: false, status: 'translating' },
-      { status: 202, headers: { 'cache-control': 'no-store' } },
+      { status: 202, headers },
     );
   } catch {
     return NextResponse.json(
       { error: 'translation-failed', url },
-      { status: 502, headers: { 'cache-control': 'no-store' } },
+      { status: 502, headers },
     );
   }
+}
+
+export async function GET(request: Request) {
+  const url = new URL(request.url).searchParams.get('url');
+  const wait = new URL(request.url).searchParams.get('wait') === '1';
+  return respond(url, wait);
+}
+
+export async function POST(request: Request) {
+  const body = (await request.json().catch(() => null)) as { url?: unknown } | null;
+  const url = typeof body?.url === 'string' ? body.url : null;
+  // POST is the reader's path: the URL is kept out of the query string (the
+  // custom domain redirects URL-bearing queries to another origin) and the
+  // request waits for the finished edition.
+  return respond(url, true);
 }

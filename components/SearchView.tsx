@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollMemory } from '@/lib/scroll';
+import { foldSearch } from '@/lib/search-text';
 import { arabicDate } from '@/lib/format';
 import { imageAt, imageSrcSet, readHref } from '@/lib/sources';
 import type { FeedItem, SourceId } from '@/lib/types';
@@ -18,18 +19,7 @@ const SCOPES: Array<{ id: Scope; label: string }> = [
   { id: 'aeon', label: 'Aeon' },
 ];
 
-function normalise(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .replace(/[’‘]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+const normalise = foldSearch;
 
 type Phase = 'idle' | 'scanning' | 'done' | 'error';
 
@@ -80,10 +70,12 @@ function Result({
   item,
   snippet,
   terms,
+  fromArchive = false,
 }: {
   item: FeedItem;
   snippet?: string;
   terms: string[];
+  fromArchive?: boolean;
 }) {
   return (
     <div className="shelf-item">
@@ -108,6 +100,7 @@ function Result({
             {item.source === 'psyche' ? 'Psyche' : 'Aeon'}
           </span>
           {item.section ? <span className="shelf-item__meta">{item.section}</span> : null}
+          {fromArchive ? <span className="search-origin">من الأرشيف</span> : null}
           {snippet ? (
             <span className="search-origin" title="النتيجة من متن المقال">
               من المتن
@@ -158,6 +151,7 @@ export function SearchView({
   const [query, setQuery] = useState(initialQuery);
   const [scope, setScope] = useState<Scope>(initialScope);
   const [snippets, setSnippets] = useState<Record<string, string>>({});
+  const [archive, setArchive] = useState<FeedItem[]>([]);
   const [scan, setScan] = useState<Scan>(IDLE);
   const abortRef = useRef<AbortController | null>(null);
   useScrollMemory('/search', items.length > 0);
@@ -188,6 +182,36 @@ export function SearchView({
   }, [query, scope, router]);
   const termKey = terms.join(' ');
 
+  /* The sitemap catalog lives in D1, not in the twenty-item feed received by
+     the page. Ask it for older matches as the query changes. */
+  useEffect(() => {
+    if (!termKey) {
+      setArchive([]);
+      return;
+    }
+    setArchive([]);
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch('/api/catalog', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ q: query, scope, limit: 120 }),
+        });
+        if (!response.ok) return;
+        const payload = (await response.json()) as { items?: FeedItem[] };
+        if (!controller.signal.aborted) setArchive(Array.isArray(payload.items) ? payload.items : []);
+      } catch {
+        /* the feed results remain usable if the catalog is unavailable */
+      }
+    }, 260);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, scope, termKey]);
+
   const pool = useMemo(
     () => items.filter((item) => (scope === 'all' ? true : item.source === scope)),
     [items, scope],
@@ -207,8 +231,38 @@ export function SearchView({
       .map((entry) => entry.item);
   }, [pool, terms]);
 
-  const metaIds = useMemo(() => new Set(metaResults.map((item) => item.id)), [metaResults]);
-  const byId = useMemo(() => new Map(pool.map((item) => [item.id, item])), [pool]);
+  const catalogResults = useMemo(() => {
+    if (!terms.length) return [];
+    return archive
+      .map((item) => ({ item, score: scoreItem(item, terms) }))
+      .filter((entry): entry is { item: FeedItem; score: number } => entry.score !== null)
+      .sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return (
+          (Date.parse(b.item.publishedAt ?? '') || 0) -
+          (Date.parse(a.item.publishedAt ?? '') || 0)
+        );
+      })
+      .map((entry) => entry.item);
+  }, [archive, terms]);
+
+  const results = useMemo(() => {
+    const seen = new Set<string>();
+    const out: FeedItem[] = [];
+    for (const item of [...metaResults, ...catalogResults]) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      out.push(item);
+    }
+    return out;
+  }, [catalogResults, metaResults]);
+
+  const archiveIds = useMemo(() => new Set(catalogResults.map((item) => item.id)), [catalogResults]);
+  const metaIds = useMemo(() => new Set(results.map((item) => item.id)), [results]);
+  const byId = useMemo(
+    () => new Map([...items, ...archive].map((item) => [item.id, item])),
+    [archive, items],
+  );
 
   const bodyResults = useMemo(
     () =>
@@ -239,13 +293,15 @@ export function SearchView({
       setScan({ phase: 'scanning', scanned: 0, total: 0, failed: 0, skipped: 0, partial: false });
 
       try {
-        const response = await fetch(
-          `/api/search?q=${encodeURIComponent(query)}&scope=${scope}`,
-          {
-            signal: controller.signal,
-            headers: { accept: 'application/x-ndjson' },
+        const response = await fetch('/api/search', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: {
+            accept: 'application/x-ndjson',
+            'content-type': 'application/json',
           },
-        );
+          body: JSON.stringify({ q: query, scope }),
+        });
         if (!response.ok || !response.body) throw new Error('search-unavailable');
 
         const reader = response.body.getReader();
@@ -321,7 +377,7 @@ export function SearchView({
     };
   }, [termKey, query, scope]);
 
-  const total = metaResults.length + bodyResults.length;
+  const total = results.length + bodyResults.length;
   const scopeLabel = scope === 'all' ? 'المصدرين' : scope === 'psyche' ? 'Psyche' : 'Aeon';
 
   const status = (() => {
@@ -355,8 +411,9 @@ export function SearchView({
             <span className="shelf-kicker">SEARCH THE TWO WORLDS</span>
             <h1 className="shelf-title">ابحث في Psyche و Aeon</h1>
             <p className="shelf-sub">
-              البحث يبدأ في العناوين والملخصات وأسماء الكتّاب والتصنيفات، ثم يفتح متن كل مقال من
-              المصدرين ليجد الجملة نفسها — لا نتائج من مواقع أخرى.
+              البحث يبدأ في العناوين والملخصات وأسماء الكتّاب والتصنيفات، ويشمل أرشيف
+              المقالات القديمة للمصدرين، ثم يفتح متن كل مقال ليجد الجملة نفسها — لا نتائج
+              من مواقع أخرى.
             </p>
           </div>
 
@@ -409,8 +466,14 @@ export function SearchView({
 
           {total ? (
             <div className="shelf-list" data-searching={terms.length ? '1' : undefined}>
-              {metaResults.map((item) => (
-                <Result key={item.id} item={item} snippet={snippets[item.id]} terms={terms} />
+              {results.map((item) => (
+                <Result
+                  key={item.id}
+                  item={item}
+                  snippet={snippets[item.id]}
+                  terms={terms}
+                  fromArchive={archiveIds.has(item.id)}
+                />
               ))}
 
               {bodyResults.length ? (

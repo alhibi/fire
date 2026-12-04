@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import {
   imageSrcSet,
   isAllowedUrl,
+  isArticleSection,
   itemId,
   kindOf,
+  prettySlug,
   readHref,
   sectionOf,
   sourceOfHost,
@@ -40,6 +42,22 @@ test('sectionOf and kindOf read the first path segment', () => {
   assert.equal(kindOf('https://psyche.co/ideas/a'), 'idea');
   assert.equal(kindOf('https://psyche.co/guides/a'), 'guide');
   assert.equal(kindOf('https://psyche.co/other/a'), 'other');
+});
+
+test('only article sections are archived from sitemaps', () => {
+  assert.equal(isArticleSection('psyche', 'Ideas'), true);
+  assert.equal(isArticleSection('psyche', 'Notes to Self'), true);
+  assert.equal(isArticleSection('psyche', 'Understand'), false);
+  assert.equal(isArticleSection('aeon', 'Essays'), true);
+  assert.equal(isArticleSection('aeon', 'Culture'), false);
+});
+
+test('prettySlug turns a path segment into a readable headline', () => {
+  assert.equal(
+    prettySlug('has-gdp-reached-its-limits-as-a-useful-measure'),
+    'Has GDP Reached Its Limits as a Useful Measure',
+  );
+  assert.equal(prettySlug('notes-to-self'), 'Notes to Self');
 });
 
 test('image helpers keep the CDN crop and change its width', () => {

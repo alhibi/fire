@@ -9,6 +9,7 @@ export interface SourceConfig {
   blurb: string;
   origin: string;
   feedUrl: string;
+  sitemapUrl: string;
   /** The short editorial line shown on the gate. */
   prompt: string;
   /** Line shown in the reading room header. */
@@ -25,6 +26,7 @@ export const SOURCES: Record<SourceId, SourceConfig> = {
     blurb: 'علم النفس والسلوك والعلاقات، مكتوباً من داخل التجربة الإنسانية.',
     origin: 'https://psyche.co',
     feedUrl: 'https://psyche.co/feed.rss',
+    sitemapUrl: 'https://assets.psyche.co/sitemaps/psyche/main.xml',
     prompt: 'ما يعتمل في الداخل',
     room: 'غرفة دافئة للقراءة',
   },
@@ -37,6 +39,7 @@ export const SOURCES: Record<SourceId, SourceConfig> = {
     blurb: 'مقالات طويلة في الفلسفة والعلوم والثقافة، تُقرأ على مهل.',
     origin: 'https://aeon.co',
     feedUrl: 'https://aeon.co/feed.rss',
+    sitemapUrl: 'https://assets.aeon.co/sitemaps/aeon/main.xml',
     prompt: 'ما يتّسع أمام الفكر',
     room: 'غرفة باردة للقراءة',
   },
@@ -83,11 +86,50 @@ export function readHref(source: SourceId, url: string): string {
   }
 }
 
+const SMALL_WORDS = new Set([
+  'a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'from', 'in', 'into', 'is', 'are',
+  'of', 'on', 'or', 'over', 'per', 'the', 'to', 'under', 'via', 'with', 'within', 'without',
+]);
+
+const ACRONYMS: Record<string, string> = {
+  adhd: 'ADHD',
+  ai: 'AI',
+  aids: 'AIDS',
+  api: 'API',
+  ceo: 'CEO',
+  covid: 'COVID',
+  dna: 'DNA',
+  eu: 'EU',
+  gdp: 'GDP',
+  hiv: 'HIV',
+  lgbtq: 'LGBTQ',
+  nato: 'NATO',
+  ocd: 'OCD',
+  ptsd: 'PTSD',
+  rna: 'RNA',
+  uk: 'UK',
+  un: 'UN',
+  us: 'US',
+  usa: 'USA',
+};
+
 export function prettySlug(slug: string): string {
-  return slug
+  let decoded = slug;
+  try {
+    decoded = decodeURIComponent(slug);
+  } catch {
+    /* keep the raw segment */
+  }
+
+  return decoded
     .split('-')
     .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .map((word, index) => {
+      const lower = word.toLowerCase();
+      if (ACRONYMS[lower]) return ACRONYMS[lower];
+      if (index > 0 && SMALL_WORDS.has(lower)) return lower;
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    })
     .join(' ');
 }
 
@@ -99,6 +141,20 @@ export function sectionOf(url: string): string {
   } catch {
     return '';
   }
+}
+
+/** Sitemap entries are only articles for these first path segments. */
+const ARTICLE_SECTIONS: Record<SourceId, Set<string>> = {
+  psyche: new Set(['ideas', 'essays', 'guides', 'turning points', 'notes to self']),
+  aeon: new Set(['essays', 'ideas', 'conversations']),
+};
+
+export function articleSections(source: SourceId): string[] {
+  return Array.from(ARTICLE_SECTIONS[source]);
+}
+
+export function isArticleSection(source: SourceId, section: string | undefined): boolean {
+  return Boolean(section && ARTICLE_SECTIONS[source].has(section.toLowerCase()));
 }
 
 export function kindOf(url: string): ItemKind {

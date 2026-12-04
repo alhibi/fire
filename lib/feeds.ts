@@ -1,3 +1,4 @@
+import { rememberFeedItems } from './catalog';
 import { cleanText, decodeEntities } from './html';
 import { SOURCES, itemId, kindOf, sectionOf } from './sources';
 import type { FeedItem, FeedSnapshot, SourceId } from './types';
@@ -6,7 +7,7 @@ const TTL = 20 * 60 * 1000;
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
-type CacheEntry = { at: number; snap: FeedSnapshot };
+type CacheEntry = { at: number; snap: FeedSnapshot; persisted: boolean };
 
 const globalForCache = globalThis as unknown as { __ffFeedCache?: Map<SourceId, CacheEntry> };
 const cache = (globalForCache.__ffFeedCache ??= new Map<SourceId, CacheEntry>());
@@ -137,7 +138,17 @@ export async function getFeed(source: SourceId, options: { force?: boolean } = {
 
   try {
     const snap = await requestFeed(source);
-    cache.set(source, { at: Date.now(), snap });
+    const known = new Set(
+      cached?.persisted ? cached.snap.items.map((item) => item.id) : [],
+    );
+    const fresh = snap.items.filter((item) => !known.has(item.id));
+    // Keep the catalog after the feed rotates. Only genuinely new rows are
+    // written; a failed write leaves the cache unpersisted so the next request
+    // retries instead of losing an article silently.
+    const saved = fresh.length
+      ? await rememberFeedItems(fresh).catch(() => false)
+      : Boolean(cached?.persisted);
+    cache.set(source, { at: Date.now(), snap, persisted: saved });
     return snap;
   } catch (error) {
     if (cached) return { ...cached.snap, stale: true };

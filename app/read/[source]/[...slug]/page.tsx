@@ -4,6 +4,7 @@ import { after } from 'next/server';
 import { Suspense } from 'react';
 import { Reader } from '@/components/Reader';
 import { ReaderSkeleton } from '@/components/ReaderSkeleton';
+import { getStoredArticle, rememberArticle } from '@/lib/catalog';
 import { extractArticle } from '@/lib/extract';
 import { getFeed } from '@/lib/feeds';
 import { SOURCES, asSourceId, itemId, plausibleTitle, sectionOf } from '@/lib/sources';
@@ -48,10 +49,20 @@ export default async function ReadPage({ params }: { params: Promise<Params> }) 
 }
 
 async function ArticleRoom({ id, url }: { id: SourceId; url: string }) {
-  const [result, feed] = await Promise.all([
+  const [extracted, feed] = await Promise.all([
     extractArticle(url).catch(() => null as ExtractionResult | null),
     getFeed(id).catch(() => null),
   ]);
+
+  // Keep the first full copy of every opened essay. If the publisher later
+  // drops the page, the reader can still serve what it has already seen.
+  let result = extracted;
+  if (extracted?.ok && extracted.article) {
+    await rememberArticle(extracted.article).catch(() => {});
+  } else if (!extracted?.ok) {
+    const stored = await getStoredArticle(url);
+    if (stored) result = { ok: true, meta: stored, article: stored };
+  }
 
   const meta: ArticleMeta = result?.meta ?? {
     id: itemId(id, url),

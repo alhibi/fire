@@ -1,0 +1,4 @@
+# Essays to prepare before the next build, one allowed URL per line.
+# The feed is scanned automatically; this file is for articles that are not in
+# the current feed yet.
+https://psyche.co/ideas/why-romantic-relationships-matter-more-to-men-than-to-women

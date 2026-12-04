@@ -166,10 +166,8 @@ function escapeLine(value: string): string {
   return value.replace(/\n/g, ' ');
 }
 
-export async function GET(request: Request) {
-  const params = new URL(request.url).searchParams;
-  const raw = (params.get('q') ?? '').trim();
-  const scope = params.get('scope') ?? 'all';
+async function searchResponse(rawQuery: string, scope: string, signal: AbortSignal) {
+  const raw = rawQuery.trim();
 
   const terms = Array.from(
     new Set(
@@ -234,7 +232,7 @@ export async function GET(request: Request) {
 
       const worker = async () => {
         while (queue.length && hits < MAX_HITS) {
-          if (request.signal.aborted || Date.now() - started > BUDGET_MS) return;
+          if (signal.aborted || Date.now() - started > BUDGET_MS) return;
           const item = queue.shift();
           if (!item) return;
 
@@ -275,7 +273,7 @@ export async function GET(request: Request) {
         Array.from({ length: Math.min(CONCURRENCY, queue.length) }, () => worker()),
       );
 
-      const stopped = Date.now() - started > BUDGET_MS || request.signal.aborted;
+      const stopped = Date.now() - started > BUDGET_MS || signal.aborted;
       send({
         type: 'done',
         scanned,
@@ -301,4 +299,20 @@ export async function GET(request: Request) {
       'x-accel-buffering': 'no',
     },
   });
+}
+
+export async function GET(request: Request) {
+  const params = new URL(request.url).searchParams;
+  return searchResponse(params.get('q') ?? '', params.get('scope') ?? 'all', request.signal);
+}
+
+export async function POST(request: Request) {
+  const body = (await request.json().catch(() => null)) as
+    | { q?: unknown; scope?: unknown }
+    | null;
+  return searchResponse(
+    typeof body?.q === 'string' ? body.q : '',
+    typeof body?.scope === 'string' ? body.scope : 'all',
+    request.signal,
+  );
 }

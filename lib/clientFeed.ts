@@ -15,5 +15,10 @@ export async function refreshFeed(source: SourceId): Promise<FeedSnapshot> {
 }
 
 export async function fetchArticle(url: string): Promise<Response> {
-  return fetch(`/api/article?url=${encodeURIComponent(url)}`, { cache: 'no-store' });
+  return fetch('/api/article', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ url }),
+    cache: 'no-store',
+  });
 }

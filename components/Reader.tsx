@@ -171,7 +171,10 @@ export function Reader({
     const poll = async () => {
       attempts += 1;
       try {
-        const response = await fetch(`/api/translate?url=${encodeURIComponent(meta.url)}`, {
+        const response = await fetch('/api/translate', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ url: meta.url }),
           cache: 'no-store',
         });
         if (cancelled) return;

@@ -1,3 +1,4 @@
+import { getD1 } from './cloud-d1';
 import type { Translation } from './translate';
 
 /**
@@ -10,44 +11,9 @@ import type { Translation } from './translate';
  * only backend.
  */
 
-type D1Statement = {
-  bind(...values: unknown[]): D1Statement;
-  first<T = unknown>(): Promise<T | null>;
-  run(): Promise<unknown>;
-};
-
-type D1Database = {
-  prepare(query: string): D1Statement;
-};
-
-type CloudflareContext = {
-  env?: Record<string, unknown>;
-};
-
-let database: Promise<D1Database | null> | null = null;
 let schema: Promise<boolean> | null = null;
 
-async function getDatabase(): Promise<D1Database | null> {
-  if (!database) {
-    database = (async () => {
-      try {
-        const mod = (await import('@opennextjs/cloudflare')) as unknown as {
-          getCloudflareContext?: () => CloudflareContext | Promise<CloudflareContext>;
-        };
-        if (!mod.getCloudflareContext) return null;
-        const context = await mod.getCloudflareContext();
-        const binding = context?.env?.DB as D1Database | undefined;
-        return binding ?? null;
-      } catch {
-        // Node, tests, or an environment without the binding.
-        return null;
-      }
-    })();
-  }
-  return database;
-}
-
-async function ensureSchema(db: D1Database): Promise<boolean> {
+async function ensureSchema(db: NonNullable<Awaited<ReturnType<typeof getD1>>>): Promise<boolean> {
   if (!schema) {
     schema = db
       .prepare(
@@ -73,7 +39,7 @@ export async function readCloudTranslation(
   key: string,
   expectedUrl: string,
 ): Promise<Translation | null> {
-  const db = await getDatabase();
+  const db = await getD1();
   if (!db) return null;
 
   try {
@@ -104,7 +70,7 @@ export async function writeCloudTranslation(
   key: string,
   translation: Translation,
 ): Promise<boolean> {
-  const db = await getDatabase();
+  const db = await getD1();
   if (!db) return false;
 
   try {
