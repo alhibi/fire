@@ -1,0 +1,36 @@
+{
+  "name": "fire-and-frost",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 0.0.0.0 -p 3000",
+    "build": "next build",
+    "prebuild": "tsx scripts/embed-archive.ts",
+    "start": "next start -H 0.0.0.0 -p 3000",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:live": "FF_LIVE=1 node --import tsx --test tests/translate-live.test.ts",
+    "check": "npm run typecheck && npm test",
+    "audit:archive": "tsx scripts/audit-translations.ts",
+    "coverage": "tsx scripts/archive-coverage.ts",
+    "repair:archive": "tsx scripts/repair-archive.ts"
+  },
+  "overrides": {
+    "postcss": "^8.5.34"
+  },
+  "dependencies": {
+    "linkedom": "^0.18.9",
+    "next": "^16.4.6",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "1.20.12",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.0",
+    "wrangler": "4.148.0"
+  }
+}

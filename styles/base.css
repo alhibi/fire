@@ -1,0 +1,291 @@
+/* ==========================================================================
+   FIRE & FROST — shared base
+   One technical foundation: tokens, type scale, reading rules.
+   ========================================================================== */
+
+:root {
+  --ar-sans: "Thmanyah Sans", "IBM Plex Sans Arabic", "Helvetica Neue", system-ui, sans-serif;
+  --ar-display: "Thmanyah Serif Display", "Thmanyah Sans", "IBM Plex Sans Arabic", Georgia, serif;
+  --ar-text: "Thmanyah Serif Text", "Thmanyah Sans", "IBM Plex Sans Arabic", Georgia, serif;
+  --lat-display: "Fraunces", "Thmanyah Serif Display", Georgia, serif;
+  --lat-text: "Newsreader", "Thmanyah Serif Text", Georgia, serif;
+
+  --gutter: clamp(18px, 4.2vw, 64px);
+  --content: 1360px;
+  --reading-base: 660px;
+
+  --psy-bg: #0f0a08;
+  --psy-bg-soft: #17100c;
+  --psy-ink: #f5e9dd;
+  --psy-muted: #b49d8d;
+  --psy-ember: #e2572b;
+  --psy-ember-light: #f18f56;
+  --psy-gold: #e6b27a;
+  --psy-line: rgba(240, 150, 100, 0.22);
+  --psy-line-soft: rgba(240, 150, 100, 0.1);
+  --psy-paper: #f7eee3;
+  --psy-paper-ink: #2a201a;
+
+  --aeo-bg: #edf2f4;
+  --aeo-bg-soft: #f7fafb;
+  --aeo-ink: #0c1c27;
+  --aeo-muted: #5b7180;
+  --aeo-ice: #34677f;
+  --aeo-ice-light: #6f9db1;
+  --aeo-night: #0a1620;
+  --aeo-line: rgba(12, 28, 39, 0.15);
+  --aeo-paper: #f2f5f6;
+
+  --app-bg: #0a0b0c;
+  --app-ink: #e8e4de;
+  --app-muted: #8c8983;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-soft: cubic-bezier(0.22, 0.61, 0.24, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--app-bg);
+  color: var(--app-ink);
+  font-family: var(--ar-sans);
+  font-weight: 400;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+img {
+  height: auto;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+::selection {
+  background: #cfe1e9;
+  color: #08202c;
+}
+
+.psy ::selection {
+  background: var(--psy-ember);
+  color: #170b06;
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* --- typographic primitives ---------------------------------------------- */
+
+.ar {
+  font-family: var(--ar-sans);
+  letter-spacing: 0;
+}
+
+.ar-display {
+  font-family: var(--ar-display);
+  letter-spacing: 0;
+  font-weight: 700;
+}
+
+.ar-text {
+  font-family: var(--ar-text);
+  letter-spacing: 0;
+}
+
+.lat {
+  font-family: var(--lat-text);
+  letter-spacing: 0;
+}
+
+.lat-display {
+  font-family: var(--lat-display);
+  letter-spacing: -0.015em;
+}
+
+.u-label {
+  font-family: var(--ar-sans);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--app-muted);
+}
+
+.u-latin {
+  font-family: var(--lat-text);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--content);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: fixed;
+  inset-inline-start: 50%;
+  top: -60px;
+  transform: translateX(-50%);
+  z-index: 300;
+  padding: 10px 18px;
+  background: #f4ece3;
+  color: #191008;
+  border-radius: 2px;
+  font-size: 13px;
+  transition: top 0.2s var(--ease-out);
+}
+
+.skip-link:focus {
+  top: 12px;
+}
+
+/* --- quiet scroll reveals ------------------------------------------------- */
+
+/* the card recedes for a breath while the article opens */
+a[href^="/read/"] {
+  transition:
+    transform 0.4s var(--ease-out),
+    opacity 0.4s var(--ease-out);
+}
+
+a[href^="/read/"].is-opening {
+  transform: scale(0.994);
+  opacity: 0.86;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a[href^="/read/"].is-opening {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (scripting: enabled) {
+  [data-reveal] {
+    opacity: 0;
+    transform: translateY(20px);
+    transition:
+      opacity 0.85s var(--ease-out),
+      transform 0.85s var(--ease-out);
+    transition-delay: var(--reveal-delay, 0ms);
+    will-change: opacity, transform;
+  }
+
+  [data-reveal].is-in {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  [data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* --- thin scrollbar ------------------------------------------------------- */
+
+@supports (scrollbar-width: thin) {
+  html {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(140, 130, 120, 0.45) transparent;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(140, 130, 120, 0.4);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}

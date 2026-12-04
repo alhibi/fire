@@ -1,0 +1,132 @@
+'use client';
+
+import { useState, type MouseEvent } from 'react';
+import { SOURCES, imageAt, imageSrcSet } from '@/lib/sources';
+import type { FeedItem, SourceId } from '@/lib/types';
+import { useWorldTransition } from './WorldTransition';
+
+function Latest({ item }: { item: FeedItem | null }) {
+  return (
+    <div className="gate__latest">
+      {item?.image ? (
+        <div className="gate__latest-media">
+          <img
+            src={imageAt(item.image, 480)}
+            srcSet={imageSrcSet(item.image, [160, 240, 480])}
+            sizes="96px"
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+      ) : null}
+      <div className="gate__latest-body">
+        <div className="gate__latest-label">أحدث ما نُشر</div>
+        {item ? (
+          <div className="gate__latest-title" dir="ltr">
+            {item.title}
+          </div>
+        ) : (
+          <div className="gate__latest-title">يُجلب أحدث مقال من المصدر عند الدخول.</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function Gate({ psyche, aeon }: { psyche: FeedItem | null; aeon: FeedItem | null }) {
+  const [hover, setHover] = useState<SourceId | null>(null);
+  const cross = useWorldTransition();
+
+  const enter = (source: SourceId) => (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    cross(source, `/${source}`);
+  };
+
+  return (
+    <main className="gate" data-hover={hover ?? undefined} onMouseLeave={() => setHover(null)}>
+      <h1 className="visually-hidden">FIRE &amp; FROST — قارئ تحريري لعالمين: Psyche عالم اللهب وAeon عالم الصقيع</h1>
+      <a
+        className="gate__side gate__side--psyche"
+        href="/psyche"
+        onClick={enter('psyche')}
+        onMouseEnter={() => setHover('psyche')}
+        onFocus={() => setHover('psyche')}
+        aria-label="ادخل Psyche — عالم اللهب"
+      >
+        <div className="gate__aura" aria-hidden="true" />
+        <div className="gate__grain" aria-hidden="true" />
+        <div className="gate__ghost" aria-hidden="true">
+          PSYCHE
+        </div>
+
+        <div className="gate__inner">
+          <div className="gate__top">
+            <span className="gate__index">01</span>
+            <span className="gate__top-divider" aria-hidden="true" />
+            <span>PSYCHE.CO</span>
+            <span className="gate__top-meta">{SOURCES.psyche.tagline}</span>
+          </div>
+
+          <div className="gate__headline-block">
+            <span className="gate__kicker">عالم اللهب</span>
+            <h2 className="gate__headline">ما يعتمل في الداخل</h2>
+            <p className="gate__line">{SOURCES.psyche.blurb}</p>
+          </div>
+
+          <div className="gate__foot">
+            <Latest item={psyche} />
+            <span className="gate__enter">
+              ادخل Psyche
+              <span className="gate__arrow" aria-hidden="true" />
+            </span>
+          </div>
+        </div>
+      </a>
+
+      <a
+        className="gate__side gate__side--aeon"
+        href="/aeon"
+        onClick={enter('aeon')}
+        onMouseEnter={() => setHover('aeon')}
+        onFocus={() => setHover('aeon')}
+        aria-label="ادخل Aeon — عالم الصقيع"
+      >
+        <div className="gate__planes" aria-hidden="true" />
+
+        <div className="gate__inner">
+          <div className="gate__top">
+            <span className="gate__index">02</span>
+            <span className="gate__top-divider" aria-hidden="true" />
+            <span>AEON.CO</span>
+            <span className="gate__top-meta">{SOURCES.aeon.tagline}</span>
+          </div>
+
+          <div className="gate__headline-block">
+            <span className="gate__kicker">عالم الصقيع</span>
+            <h2 className="gate__headline">ما يتّسع أمام الفكر</h2>
+            <p className="gate__line">{SOURCES.aeon.blurb}</p>
+          </div>
+
+          <div className="gate__foot">
+            <Latest item={aeon} />
+            <span className="gate__enter">
+              ادخل Aeon
+              <span className="gate__arrow" aria-hidden="true" />
+            </span>
+          </div>
+        </div>
+      </a>
+
+      <div className="gate__seam" aria-hidden="true" />
+
+      <div className="gate__brand">
+        <span className="warm">FIRE</span>
+        <span className="amp">&amp;</span>
+        <span className="cold">FROST</span>
+        <span className="gate__brand-sep" aria-hidden="true" />
+        <span className="gate__brand-ar">قارئ تحريري لعالمين</span>
+      </div>
+    </main>
+  );
+}

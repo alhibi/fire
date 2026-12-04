@@ -1,0 +1,26 @@
+import Link from 'next/link';
+
+export function ShelfHead() {
+  return (
+    <header className="shelf-head">
+      <Link href="/" className="shelf-brand">
+        <span className="warm">FIRE</span>
+        <span className="amp">&amp;</span>
+        <span className="cold">FROST</span>
+      </Link>
+      <div className="shelf-head__links">
+        <Link href="/psyche" className="shelf-world-link shelf-world-link--psy">
+          <span className="dot" aria-hidden="true" />
+          <span>Psyche</span>
+        </Link>
+        <Link href="/aeon" className="shelf-world-link shelf-world-link--aeo">
+          <span className="dot" aria-hidden="true" />
+          <span>Aeon</span>
+        </Link>
+        <Link href="/search" className="shelf-world-link">
+          بحث
+        </Link>
+      </div>
+    </header>
+  );
+}
