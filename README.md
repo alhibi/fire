@@ -1,5 +1,7 @@
 # FIRE, FROST & EARTH · نار وصقيع وتراب
 
+[![Check](https://github.com/alhibi/fire/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/alhibi/fire/actions/workflows/ci.yml)
+
 قارئ تحريري عربي لثلاث مجلات: **Psyche** و**Aeon** و**Noema**. لكل مصدر عالمه البصري المستقل، ولكل مقال نسخة عربية تُحفظ بعد أول قراءة، وأرشيف دائم على Cloudflare D1 لا يفقد مقالًا حتى لو اختفى من الخلاصة.
 
 **[افتح القارئ](https://art.freebuff.site)** · Next.js 16 · React 19 · Cloudflare Workers · D1 · R2
