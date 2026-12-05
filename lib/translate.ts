@@ -635,7 +635,7 @@ export async function readTranslation(article: Article): Promise<Translation | n
   // The curated collection outranks every generated edition. It is written
   // for this URL and kept with the app, so it remains readable even when the
   // publisher changes the page or the machine provider is unavailable.
-  const editorial = editorialEdition(article.url);
+  const editorial = await editorialEdition(article.url);
   if (editorial) return editorial;
 
   const memo = memory.get(article.url);
@@ -649,7 +649,7 @@ export async function readTranslation(article: Article): Promise<Translation | n
 
 /** Cheap existence check for the warmer: no extraction, no digest work. */
 export async function storedTranslation(url: string): Promise<Translation | null> {
-  const editorial = editorialEdition(url);
+  const editorial = await editorialEdition(url);
   if (editorial) return editorial;
 
   const memo = memory.get(url);
@@ -758,7 +758,7 @@ export async function translationStats(): Promise<{
   editorial: number;
 }> {
   const embedded = Object.keys(ARCHIVE.records ?? {}).length;
-  const curated = editorialCounts().total;
+  const curated = (await editorialCounts()).total;
   try {
     const entries = await readdir(TRANSLATION_DIR, { withFileTypes: true });
     const files = entries.filter((entry) => entry.isFile() && entry.name.endsWith('.json'));

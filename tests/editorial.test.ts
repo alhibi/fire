@@ -12,11 +12,11 @@ import {
 import { sanitize } from '../lib/markup';
 import { isTranslation } from '../lib/translate';
 
-test('the curated collection holds at least ten editions per source', () => {
-  const editions = editorialEditions();
+test('the curated collection holds at least ten editions per source', async () => {
+  const editions = await editorialEditions();
   assert.equal(editions.length, 84);
 
-  const counts = editorialCounts();
+  const counts = await editorialCounts();
   assert.deepEqual(counts, { total: 84, psyche: 30, aeon: 30, noema: 24 });
   assert.ok(counts.psyche >= 10);
   assert.ok(counts.aeon >= 10);
@@ -24,9 +24,9 @@ test('the curated collection holds at least ten editions per source', () => {
   assert.equal(EDITORIAL_BADGE, 'ترجمة تحريرية موثّقة');
 });
 
-test('every curated edition is complete, Arabic and permanently marked', () => {
+test('every curated edition is complete, Arabic and permanently marked', async () => {
   const urls = new Set<string>();
-  for (const edition of editorialEditions()) {
+  for (const edition of await editorialEditions()) {
     assert.equal(isEditorialEdition(edition), true);
     assert.equal(isTranslation(edition), true);
     assert.equal(edition.engine, 'editorial');
@@ -44,8 +44,8 @@ test('every curated edition is complete, Arabic and permanently marked', () => {
   }
 });
 
-test('every edition keeps the English metadata its header needs when the source is gone', () => {
-  for (const edition of editorialEditions()) {
+test('every edition keeps the English metadata its header needs when the source is gone', async () => {
+  for (const edition of await editorialEditions()) {
     const meta = editorialMeta(edition.url);
     assert.ok(meta, `${edition.url} has no manifest entry`);
     assert.equal(meta.url, edition.url);
@@ -75,9 +75,9 @@ test('the serializer escapes bare ampersands in links and images', () => {
   assert.equal(html, sanitize(html));
 });
 
-test('an editorial edition is found by its exact URL only', () => {
-  const edition = editorialEditions()[0];
-  assert.equal(editorialEdition(edition.url)?.url, edition.url);
-  assert.equal(editorialEdition(`${edition.url}?other=1`), null);
-  assert.equal(editorialEdition('https://psyche.co/ideas/does-not-exist'), null);
+test('an editorial edition is found by its exact URL only', async () => {
+  const edition = (await editorialEditions())[0];
+  assert.equal((await editorialEdition(edition.url))?.url, edition.url);
+  assert.equal(await editorialEdition(`${edition.url}?other=1`), null);
+  assert.equal(await editorialEdition('https://psyche.co/ideas/does-not-exist'), null);
 });

@@ -1,9 +1,9 @@
-import archive from './editorial-archive.generated.json';
 import manifest from '../data/editorial/manifest.json';
 import { EDITORIAL_BADGE, EDITORIAL_REVIEWED_AT } from './editorial-constants';
+import { EDITORIAL_ARCHIVE_GZIP_BASE64 } from './editorial-archive.generated';
+import { itemId, plausibleTitle, sectionOf } from './sources';
 import type { Translation } from './translate';
 import type { ArticleMeta, SourceId } from './types';
-import { itemId, plausibleTitle, sectionOf } from './sources';
 
 export { EDITORIAL_BADGE, EDITORIAL_REVIEWED_AT };
 
@@ -14,6 +14,10 @@ export { EDITORIAL_BADGE, EDITORIAL_REVIEWED_AT };
  * not produced by the machine translator. They are committed to the repository,
  * embedded in the Worker bundle and resolved by URL before any other edition,
  * so the collection survives feed rotation, provider outages and redeploys.
+ *
+ * The HTML is kept gzip-compressed and base64-encoded. Storing the JSON as a
+ * module made the bundler escape every Arabic character in every copy of the
+ * archive, which is what pushed the Worker past Cloudflare's code limit.
  */
 
 type EditorialArchive = {
@@ -33,9 +37,26 @@ type EditorialEntry = {
   sourceDigest: string;
 };
 
-const ARCHIVE = archive as unknown as EditorialArchive;
 const ENTRIES = (manifest as unknown as { editions: EditorialEntry[] }).editions;
 const ENTRY_BY_URL = new Map(ENTRIES.map((entry) => [entry.url, entry]));
+
+let archiveTask: Promise<Record<string, unknown>> | null = null;
+
+async function archiveRecords(): Promise<Record<string, unknown>> {
+  archiveTask ??= (async () => {
+    const binary = atob(EDITORIAL_ARCHIVE_GZIP_BASE64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index);
+    }
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const text = await new Response(stream).text();
+    const parsed = JSON.parse(text) as EditorialArchive;
+    return parsed.records ?? {};
+  })();
+
+  return archiveTask;
+}
 
 /**
  * The English metadata the collection was translated from.
@@ -64,6 +85,7 @@ export function editorialArticleMeta(url: string, source: SourceId): ArticleMeta
     kind: 'essay',
   };
 }
+
 export function isEditorialEdition(value: unknown): value is Translation {
   if (!value || typeof value !== 'object') return false;
   const record = value as Partial<Translation>;
@@ -90,22 +112,21 @@ export function isEditorialEdition(value: unknown): value is Translation {
 }
 
 /** The editorial edition of a URL, if this collection contains one. */
-export function editorialEdition(url: string): Translation | null {
-  const records = ARCHIVE.records ?? {};
-  for (const value of Object.values(records)) {
+export async function editorialEdition(url: string): Promise<Translation | null> {
+  for (const value of Object.values(await archiveRecords())) {
     if (isEditorialEdition(value) && value.url === url) return value;
   }
   return null;
 }
 
 /** A stable list for pages and tests; order follows the archive. */
-export function editorialEditions(): Translation[] {
-  return Object.values(ARCHIVE.records ?? {}).filter(isEditorialEdition);
+export async function editorialEditions(): Promise<Translation[]> {
+  return Object.values(await archiveRecords()).filter(isEditorialEdition);
 }
 
-export function editorialCounts(): { total: number } & Record<SourceId, number> {
+export async function editorialCounts(): Promise<{ total: number } & Record<SourceId, number>> {
   const counts = { total: 0, psyche: 0, aeon: 0, noema: 0 };
-  for (const edition of editorialEditions()) {
+  for (const edition of await editorialEditions()) {
     counts.total += 1;
     counts[edition.source] += 1;
   }

@@ -54,7 +54,7 @@ async function ArticleRoom({ id, url }: { id: SourceId; url: string }) {
   // Resolve the curated edition before touching the network. It is embedded
   // in the build, so it must remain readable when the publisher is slow, has
   // removed the page, or blocks extraction altogether.
-  const curated = editorialEdition(url);
+  const curated = await editorialEdition(url);
   const curatedMeta = curated ? editorialArticleMeta(url, id) : null;
 
   const [extracted, feed] = await Promise.all([
