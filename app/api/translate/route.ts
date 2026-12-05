@@ -41,7 +41,8 @@ async function respond(url: string | null, wait: boolean) {
           error instanceof Error && 'code' in error
             ? String((error as { code?: unknown }).code ?? 'translation-failed')
             : 'translation-failed';
-        return NextResponse.json({ ready: false, reason }, { status: 502, headers });
+        const detail = error instanceof Error ? error.message : undefined;
+        return NextResponse.json({ ready: false, reason, detail }, { status: 502, headers });
       }
     }
 

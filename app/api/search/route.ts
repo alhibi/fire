@@ -1,14 +1,14 @@
 import { extractArticle } from '@/lib/extract';
 import { getFeed } from '@/lib/feeds';
 import { cleanText } from '@/lib/html';
-import { asSourceId } from '@/lib/sources';
+import { SOURCE_IDS, asSourceId } from '@/lib/sources';
 import type { FeedItem, SourceId } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 /**
- * Full-text search over the material the two feeds actually carry.
+ * Full-text search over the material the three feeds actually carry.
  *
  * The metadata (title, standfirst, byline, section) is searched in the client
  * with zero latency. The article bodies are not in the feed, so this route
@@ -182,8 +182,7 @@ async function searchResponse(rawQuery: string, scope: string, signal: AbortSign
     return Response.json({ error: 'empty-query' }, { status: 400 });
   }
 
-  const wanted: SourceId[] =
-    scope === 'psyche' || scope === 'aeon' ? [scope] : (['psyche', 'aeon'] as SourceId[]);
+  const wanted: SourceId[] = asSourceId(scope) ? [asSourceId(scope)!] : SOURCE_IDS;
   const sources = wanted.map((id) => asSourceId(id)).filter((id): id is SourceId => Boolean(id));
 
   const encoder = new TextEncoder();
@@ -209,7 +208,7 @@ async function searchResponse(rawQuery: string, scope: string, signal: AbortSign
       pool.sort(
         (a, b) => (Date.parse(b.publishedAt ?? '') || 0) - (Date.parse(a.publishedAt ?? '') || 0),
       );
-      pool = pool.slice(0, 40);
+      pool = pool.slice(0, 48);
 
       send({ type: 'start', total: pool.length, terms });
 

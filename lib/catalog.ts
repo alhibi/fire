@@ -1,14 +1,14 @@
 import { getD1 } from './cloud-d1';
 import { cleanText } from './html';
 import { escapeLike, foldSearch, searchTerms } from './search-text';
-import { articleSections, plausibleTitle, sectionOf } from './sources';
+import { SOURCE_IDS, articleSections, plausibleTitle, sectionOf } from './sources';
 import type { Article, FeedItem, ItemKind, SourceId } from './types';
 
 /**
  * The durable article catalog.
  *
- * The two feeds only carry the newest twenty items; once an item falls out of
- * the feed, it used to disappear from search. This table is the site's memory:
+ * The live feeds only carry the newest items; once an item falls out of the
+ * feed, it used to disappear from search. This table is the site's memory:
  * every sitemap article, every feed item and every opened essay is upserted and
  * never deleted. Bodies are filled gradually by lib/catalog-archive.ts and are
  * indexed in FTS5 next to the metadata, so search reaches the archived prose.
@@ -25,9 +25,10 @@ function sqlList(values: string[]): string {
   return values.map((value) => `'${value.replace(/'/g, "''")}'`).join(', ');
 }
 
-const ARCHIVE_SCOPE_SQL = `((source = 'psyche' AND LOWER(section) IN (${sqlList(
-  articleSections('psyche'),
-)})) OR (source = 'aeon' AND LOWER(section) IN (${sqlList(articleSections('aeon'))})))`;
+const ARCHIVE_SCOPE_SQL = `(${SOURCE_IDS.map((source) => {
+  if (source === 'noema') return "source = 'noema'";
+  return `(source = '${source}' AND LOWER(section) IN (${sqlList(articleSections(source))}))`;
+}).join(' OR ')})`;
 
 type CatalogRow = {
   id: string;
@@ -236,6 +237,31 @@ function rowToItem(row: CatalogRow): FeedItem {
   };
 }
 
+/**
+ * A feed snapshot is written only when one of its rows actually changed.
+ *
+ * Cold Worker isolates have no in-memory feed cache, so every first page view
+ * used to re-upsert all fifty items of every feed. D1 counts those as row
+ * writes, and the FTS triggers below turn each one into two more — enough to
+ * exhaust the daily row budget on its own. `IS NOT` is null-safe in SQLite, so
+ * an unchanged row is skipped entirely.
+ */
+const ROW_CHANGED = [
+  'articles.title IS NOT excluded.title',
+  'articles.author IS NOT excluded.author',
+  'articles.published_at IS NOT excluded.published_at',
+  'articles.excerpt IS NOT excluded.excerpt',
+  'articles.image IS NOT excluded.image',
+  'articles.image_alt IS NOT excluded.image_alt',
+  'articles.section IS NOT excluded.section',
+  'articles.kind IS NOT excluded.kind',
+  'articles.minutes IS NOT excluded.minutes',
+  'articles.enriched IS NOT excluded.enriched',
+  'articles.translated IS NOT excluded.translated',
+  // Keep the recency ordering alive without touching every row on every view.
+  `articles.last_seen < excluded.last_seen - ${24 * 60 * 60 * 1000}`,
+].join('\n            OR ');
+
 function chunks<T>(values: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let index = 0; index < values.length; index += size) {
@@ -281,7 +307,8 @@ async function upsert(
             translated = MAX(articles.translated, excluded.translated),
             search_text = CASE WHEN articles.translated = 1 AND excluded.translated = 0
               THEN articles.search_text ELSE excluded.search_text END,
-            last_seen = excluded.last_seen`;
+            last_seen = excluded.last_seen
+          WHERE ${ROW_CHANGED}`;
 
     const statements = items.map((item) =>
       db
@@ -322,6 +349,126 @@ async function upsert(
   }
 }
 
+const SEED_WINDOW = 6 * 60 * 60 * 1000;
+
+function seedKey(source: SourceId, kind: 'claimed_at' | 'done'): string {
+  return `catalog_seed_${kind}:${source}`;
+}
+
+/**
+ * Claim the right to seed one publisher's catalog from its sitemap.
+ *
+ * The marker lives in D1, not in module memory: concurrent isolates and
+ * repeated requests must not each start a thousand-row crawl. Each source has
+ * its own marker because one failed crawl must not leave the other publishers
+ * permanently unfetched.
+ */
+export async function claimCatalogSeed(
+  source: SourceId,
+  windowMs = SEED_WINDOW,
+): Promise<boolean> {
+  const db = await getD1();
+  if (!db || !(await ensureSchema(db))) return false;
+
+  try {
+    const row = await db
+      .prepare('SELECT value FROM catalog_meta WHERE key = ?')
+      .bind(seedKey(source, 'claimed_at'))
+      .first<{ value?: string }>();
+    const last = Number(row?.value ?? 0);
+    if (Number.isFinite(last) && last > 0 && Date.now() - last < windowMs) return false;
+
+    await db
+      .prepare(
+        'INSERT INTO catalog_meta (key, value) VALUES (?, ?)\n         ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      )
+      .bind(seedKey(source, 'claimed_at'), String(Date.now()))
+      .run();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** True once a publisher's whole sitemap has been discovered and stored. */
+export async function catalogSeedDone(source: SourceId): Promise<boolean> {
+  const db = await getD1();
+  if (!db || !(await ensureSchema(db))) return false;
+
+  try {
+    const row = await db
+      .prepare('SELECT value FROM catalog_meta WHERE key = ?')
+      .bind(seedKey(source, 'done'))
+      .first<{ value?: string }>();
+    return row?.value === '1';
+  } catch {
+    return false;
+  }
+}
+
+export async function markCatalogSeedDone(source: SourceId): Promise<boolean> {
+  const db = await getD1();
+  if (!db || !(await ensureSchema(db))) return false;
+
+  try {
+    await db
+      .prepare(
+        'INSERT INTO catalog_meta (key, value) VALUES (?, ?)\n         ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      )
+      .bind(seedKey(source, 'done'), '1')
+      .run();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Claim a turn for the background body archive.
+ *
+ * The catalog holds every article URL, but prose is filled in bounded batches:
+ * one invocation every ten minutes fetches a handful of pages and stores them.
+ * The archive therefore completes over days without hammering a publisher or
+ * the daily row budget, and follows the same "never delete" contract.
+ */
+export async function claimArchiveBatch(windowMs = 10 * 60 * 1000): Promise<boolean> {
+  const db = await getD1();
+  if (!db || !(await ensureSchema(db))) return false;
+
+  try {
+    const row = await db
+      .prepare("SELECT value FROM catalog_meta WHERE key = 'archive_claimed_at'")
+      .first<{ value?: string }>();
+    const last = Number(row?.value ?? 0);
+    if (Number.isFinite(last) && last > 0 && Date.now() - last < windowMs) return false;
+
+    await db
+      .prepare(
+        "INSERT INTO catalog_meta (key, value) VALUES ('archive_claimed_at', ?)\n         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      )
+      .bind(String(Date.now()))
+      .run();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function countCatalogSource(source: SourceId): Promise<number> {
+  const db = await getD1();
+  if (!db) return 0;
+  try {
+    if (!(await ensureSchema(db))) return 0;
+    const row = await db
+      .prepare('SELECT COUNT(*) AS total FROM articles WHERE source = ?')
+      .bind(source)
+      .first<{ total: number }>();
+    return Number(row?.total ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
 /** Newly seen feed items. Existing enriched rows are kept, never deleted. */
 export async function rememberFeedItems(items: FeedItem[]): Promise<boolean> {
   return upsert(items, 'upsert');
@@ -332,11 +479,21 @@ export async function rememberTranslatedItems(items: FeedItem[]): Promise<boolea
   return upsert(items, 'translated');
 }
 
-/** Old sitemap rows: insert only, so a slug can never downgrade a real title. */
-export async function insertCatalogItems(items: FeedItem[]): Promise<number> {
+/**
+ * Old sitemap rows: insert only, so a slug can never downgrade a real title.
+ * `strict` lets the seeder tell "everything was already known" apart from "the
+ * write failed", so a failed crawl is retried instead of being marked done.
+ */
+export async function insertCatalogItems(
+  items: FeedItem[],
+  options: { strict?: boolean } = {},
+): Promise<number> {
   if (!items.length) return 0;
   const db = await getD1();
-  if (!db || !(await ensureSchema(db))) return 0;
+  if (!db || !(await ensureSchema(db))) {
+    if (options.strict) throw new Error('catalog-unavailable');
+    return 0;
+  }
 
   try {
     // A full sitemap re-sync is mostly old IDs. Filtering here avoids thousands
@@ -345,8 +502,11 @@ export async function insertCatalogItems(items: FeedItem[]): Promise<number> {
     const known = new Set((result.results ?? []).map((row) => row.id));
     const fresh = items.filter((item) => !known.has(item.id));
     if (!fresh.length) return 0;
-    return (await upsert(fresh, 'insert')) ? fresh.length : 0;
-  } catch {
+    const saved = await upsert(fresh, 'insert');
+    if (!saved && options.strict) throw new Error('catalog-insert-failed');
+    return saved ? fresh.length : 0;
+  } catch (error) {
+    if (options.strict) throw error;
     return 0;
   }
 }
@@ -386,7 +546,9 @@ export async function rememberArticle(article: Article): Promise<boolean> {
            translated = MAX(articles.translated, 0),
            search_text = CASE WHEN articles.translated = 1 THEN articles.search_text
              ELSE excluded.search_text END,
-           last_seen = excluded.last_seen`,
+           last_seen = excluded.last_seen
+         WHERE articles.content IS NOT excluded.content
+            OR articles.body_text IS NULL`,
       )
       .bind(
         article.id,

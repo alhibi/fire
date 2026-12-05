@@ -121,7 +121,7 @@ function metaContent(doc: any, selectors: string[]): string | undefined {
 function cleanTitle(raw?: string): string {
   if (!raw) return '';
   return cleanText(raw)
-    .replace(/\s*[|·–—]\s*(Psyche|Aeon)\b.*$/i, '')
+    .replace(/\s*[|·–—]\s*(Psyche|Aeon|Noema)\b.*$/i, '')
     .trim();
 }
 
@@ -144,6 +144,15 @@ function sanitize(container: any, doc: any, base: string): void {
       .replace(/\s+/g, ' ')
       .trim();
     if (/^(listen to this|listen|play)\b/i.test(text) && text.length < 140) child.remove();
+  });
+
+  // Noema opens its essay with a collapsible author-credits panel. It is
+  // metadata for the page, not prose, and reads as a stray fragment here.
+  container.querySelectorAll('div').forEach((node: any) => {
+    const label = String(node.querySelector('.title, .toggle')?.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (/^credits$/i.test(label)) node.remove();
   });
 
   container.querySelectorAll('picture').forEach((picture: any) => {
@@ -269,7 +278,7 @@ function baseMeta(source: SourceId, url: string): ArticleMeta {
     source,
     url,
     title: plausibleTitle(url),
-    section: sectionOf(url) || undefined,
+    section: sectionOf(url, source) || undefined,
     kind: 'essay' as ItemKind,
   };
 }
@@ -329,6 +338,7 @@ export async function extractArticle(rawUrl: string): Promise<ExtractionResult> 
   const heading = document.querySelector('h1');
   const byline =
     document.querySelector('a[href^="/authors/"]')?.textContent ??
+    document.querySelector('a[href^="/author/"]')?.textContent ??
     document.querySelector('a[href^="/users/"]')?.textContent ??
     '';
 
@@ -340,8 +350,10 @@ export async function extractArticle(rawUrl: string): Promise<ExtractionResult> 
     dek: cleanText(articleNode?.description ?? ogDescription ?? '') || undefined,
     heroImage: upgradeImage(pickImage(articleNode?.image) ?? ogImage, 1800),
     imageAlt: ogImageAlt ?? undefined,
-    section: cleanText(articleNode?.articleSection ?? '') || fallback.section,
-    kind: kindOf(key),
+    section:
+      cleanText(articleNode?.articleSection ?? '').replace(/^uncategorized$/i, '') ||
+      fallback.section,
+    kind: kindOf(key, source),
   };
 
   // A video page only carries a short blurb; presenting it as a finished
@@ -355,7 +367,10 @@ export async function extractArticle(rawUrl: string): Promise<ExtractionResult> 
   const container =
     document.querySelector('.article-content') ??
     document.querySelector('[class*="article-content"]') ??
-    document.querySelector('#article-content');
+    document.querySelector('#article-content') ??
+    // Noema's WordPress theme keeps the essay under `.entry-content`.
+    document.querySelector('.entry-content') ??
+    document.querySelector('article .post-inner');
 
   if (!container) {
     const noBody: ExtractionResult = { ok: false, reason: 'no-body', meta };

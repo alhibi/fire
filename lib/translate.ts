@@ -67,6 +67,19 @@ const UA =
 const CONCURRENCY = 5;
 const SESSION_TTL = 45 * 60 * 1000;
 
+/**
+ * Cloudflare Workers cap subrequests per invocation (fifty on the free plan),
+ * and the browser translator needs one request per paragraph. Long essays blew
+ * through that budget and never reached D1. On Workers the article is therefore
+ * translated through a handful of batched plain-text requests instead.
+ */
+const ON_WORKERS =
+  typeof (globalThis as { WebSocketPair?: unknown }).WebSocketPair !== 'undefined' ||
+  (typeof navigator !== 'undefined' && /Cloudflare-Workers/i.test(navigator.userAgent));
+
+const BATCH_CHARS = 3200;
+const BATCH_PIECES = 24;
+
 export const TRANSLATION_DIR = path.join(process.cwd(), 'data', 'translations');
 
 const globalForTranslation = globalThis as unknown as {
@@ -191,7 +204,50 @@ async function requestTranslate(
   return translated;
 }
 
+/**
+ * Plain-text fallback used when Bing is unreachable from the deployment.
+ *
+ * Bing's translator rejects (or answers with a non-JSON challenge) some Worker
+ * egress ranges even though the same request succeeds from Node and workerd.
+ * Google's public gtx endpoint accepts plain text without a key and is served
+ * from a different origin, so an essay still gets its Arabic edition instead
+ * of failing for good. Inline markup is lost on this path; callers that need
+ * links preserved fall back to per-text-node translation.
+ */
+async function requestGoogle(text: string): Promise<string> {
+  const response = await fetch(
+    'https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ar&dt=t',
+    {
+      method: 'POST',
+      cache: 'no-store',
+      headers: {
+        'user-agent': UA,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ q: text }),
+      signal: AbortSignal.timeout(25_000),
+    },
+  );
+
+  if (response.status === 429) throw new TranslateError('rate-limited', 'google 429');
+  if (!response.ok) throw new TranslateError('rejected', `google ${response.status}`);
+
+  const payload = (await response.json().catch(() => null)) as unknown;
+  const segments = Array.isArray(payload) ? (payload[0] as unknown) : null;
+  if (!Array.isArray(segments)) throw new TranslateError('rejected', 'google-not-json');
+
+  const translated = segments
+    .map((segment) => (Array.isArray(segment) && typeof segment[0] === 'string' ? segment[0] : ''))
+    .join('');
+  if (!translated.trim()) throw new TranslateError('empty', 'google-empty');
+  return translated;
+}
+
 async function requestWithRetry(text: string, mode: 'html' | 'plain'): Promise<string> {
+  // Bing rejects Worker egress and can never fit inside the subrequest budget;
+  // the plain Google endpoint is the provider that works from a Worker.
+  if (ON_WORKERS) return requestGoogle(text);
+
   let lastError: unknown = new TranslateError('rejected');
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
@@ -204,7 +260,13 @@ async function requestWithRetry(text: string, mode: 'html' | 'plain'): Promise<s
       if (error instanceof TranslateError && error.code === 'rate-limited') break;
     }
   }
-  throw lastError;
+
+  try {
+    return await requestGoogle(mode === 'plain' ? text : cleanText(text));
+  } catch (error) {
+    if (error instanceof TranslateError) throw error;
+    throw lastError;
+  }
 }
 
 async function translateChunk(text: string): Promise<string> {
@@ -222,10 +284,7 @@ async function translateChunk(text: string): Promise<string> {
  * translated out of existence. It reads less smoothly than a whole block, so
  * it only runs when the provider actually dropped something.
  */
-async function translateTextNodes(inner: string): Promise<string> {
-  const root = parseFragment(inner);
-  if (!root) return inner;
-
+function textNodesIn(root: any): any[] {
   const texts: any[] = [];
   const visit = (node: any) => {
     for (const child of Array.from(node.childNodes ?? []) as any[]) {
@@ -237,8 +296,14 @@ async function translateTextNodes(inner: string): Promise<string> {
     }
   };
   visit(root);
+  return texts;
+}
 
-  for (const node of texts) {
+async function translateTextNodes(inner: string): Promise<string> {
+  const root = parseFragment(inner);
+  if (!root) return inner;
+
+  for (const node of textNodesIn(root)) {
     const raw = String(node.textContent ?? '');
     const leading = /^\s*/.exec(raw)?.[0] ?? '';
     const trailing = /\s*$/.exec(raw)?.[0] ?? '';
@@ -247,6 +312,91 @@ async function translateTextNodes(inner: string): Promise<string> {
   }
 
   return String(root.innerHTML ?? '');
+}
+
+type TextPiece = { node: any; text: string; leading: string; trailing: string };
+
+/** Every translatable text node, with the whitespace that must be preserved. */
+function piecesIn(root: any): TextPiece[] {
+  const pieces: TextPiece[] = [];
+  for (const node of textNodesIn(root)) {
+    const raw = String(node.textContent ?? '');
+    const text = raw.trim();
+    // Numbers and punctuation carry no words to translate.
+    if (text.length < 2 || !/[A-Za-z]/.test(text)) continue;
+    pieces.push({
+      node,
+      text,
+      leading: /^\s*/.exec(raw)?.[0] ?? '',
+      trailing: /\s*$/.exec(raw)?.[0] ?? '',
+    });
+  }
+  return pieces;
+}
+
+async function requestGoogleBatch(input: string, markers: string[]): Promise<string[] | null> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const raw = await requestGoogle(input);
+      const parts: string[] = [];
+      let cursor = 0;
+      for (let index = 0; index < markers.length; index += 1) {
+        const from = raw.indexOf(markers[index], cursor);
+        if (from < 0) return null;
+        const to =
+          index + 1 < markers.length
+            ? raw.indexOf(markers[index + 1], from + markers[index].length)
+            : raw.length;
+        if (to < 0) return null;
+        parts.push(raw.slice(from + markers[index].length, to).trim());
+        cursor = to;
+      }
+      return parts;
+    } catch {
+      /* one retry, then this batch stays in the source language */
+    }
+  }
+  return null;
+}
+
+/**
+ * Translate prose in a few large requests.
+ *
+ * Unique markers bracket each text node, so the provider sees one request per
+ * few thousand characters while the tags, links and emphasis around every
+ * node stay exactly where they were.
+ */
+async function translatePiecesBatched(pieces: TextPiece[]): Promise<number> {
+  let translated = 0;
+  let group = 0;
+  let cursor = 0;
+
+  while (cursor < pieces.length) {
+    const batch: TextPiece[] = [];
+    let size = 0;
+    while (cursor < pieces.length && batch.length < BATCH_PIECES) {
+      const next = pieces[cursor];
+      if (batch.length && size + next.text.length > BATCH_CHARS) break;
+      batch.push(next);
+      size += next.text.length + 16;
+      cursor += 1;
+    }
+
+    const markers = batch.map((_, index) => `@@FF${group}_${index}@@`);
+    const input = batch.map((piece, index) => `${markers[index]}${piece.text}`).join('\n');
+    const parts = await requestGoogleBatch(input, markers);
+    group += 1;
+    if (!parts) continue;
+
+    batch.forEach((piece, index) => {
+      const value = parts[index];
+      if (!value || !/[\u0600-\u06FF]/.test(value)) return;
+      piece.node.textContent = `${piece.leading}${value}${piece.trailing}`;
+      translated += 1;
+    });
+  }
+
+  return translated;
 }
 
 /** `blocks` that may carry prose of their own, including bare quotes. */
@@ -344,7 +494,7 @@ export function isTranslation(value: unknown, expectedUrl?: string): value is Tr
     record.v === TRANSLATION_VERSION &&
     typeof record.url === 'string' &&
     (expectedUrl === undefined || record.url === expectedUrl) &&
-    (record.source === 'psyche' || record.source === 'aeon') &&
+    (record.source === 'psyche' || record.source === 'aeon' || record.source === 'noema') &&
     typeof record.id === 'string' &&
     typeof record.title === 'string' &&
     record.title.trim().length > 0 &&
@@ -447,17 +597,23 @@ export async function translateArticle(article: Article): Promise<Translation> {
   ]);
 
   let filled = 0;
-  await mapLimit(targets, 4, async (node) => {
-    const inner = String(node.innerHTML ?? '');
-    if (!wordsIn(cleanText(inner))) return;
-    node.innerHTML = await translateBlockMarkup(inner);
-    filled += 1;
-  });
+  if (ON_WORKERS) {
+    filled = await translatePiecesBatched(piecesIn(root));
+  } else {
+    await mapLimit(targets, 4, async (node) => {
+      const inner = String(node.innerHTML ?? '');
+      if (!wordsIn(cleanText(inner))) return;
+      node.innerHTML = await translateBlockMarkup(inner);
+      filled += 1;
+    });
+  }
 
   const html = sanitize(String(root.innerHTML ?? ''));
   const text = cleanText(html);
   const words = wordsIn(text);
-  if (!words) throw new TranslateError('empty', 'translation-empty');
+  if (!words || (ON_WORKERS && filled === 0)) {
+    throw new TranslateError('empty', 'translation-empty');
+  }
 
   const translation: Translation = {
     v: TRANSLATION_VERSION,

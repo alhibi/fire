@@ -19,7 +19,7 @@ export default function ErrorRoom({
       <div className="shelf__aura" aria-hidden="true" />
       <div className="shelf__page">
         <main className="shelf-main error-room__main">
-          <span className="shelf-kicker">FIRE &amp; FROST</span>
+          <span className="shelf-kicker">FIRE, FROST &amp; EARTH</span>
           <h1 className="shelf-title">انقطع الخيط</h1>
           <p className="shelf-sub">
             حدث خطأ غير متوقع أثناء تجهيز هذه الصفحة. لا شيء مما حفظته ضاع: المكتبة وسجل القراءة
@@ -34,6 +34,9 @@ export default function ErrorRoom({
             </Link>
             <Link className="error-room__link" href="/aeon">
               عالم الصقيع
+            </Link>
+            <Link className="error-room__link" href="/noema">
+              عالم التراب
             </Link>
             <Link className="error-room__link" href="/library">
               المكتبة

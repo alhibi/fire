@@ -14,7 +14,7 @@ export default function NotFound() {
             </span>
             <h1 className="shelf-empty__title">لا توجد صفحة هنا</h1>
             <p className="shelf-empty__text">
-              الرابط الذي فتحته لا يشير إلى مقال في Psyche أو Aeon. عُد إلى البوابة واختر عالماً.
+              الرابط الذي فتحته لا يشير إلى مقال في Psyche أو Aeon أو Noema. عُد إلى البوابة واختر عالماً.
             </p>
             <div className="shelf-empty__links">
               <Link className="shelf-world-link" href="/">
@@ -27,6 +27,10 @@ export default function NotFound() {
               <Link className="shelf-world-link shelf-world-link--aeo" href="/aeon">
                 <span className="dot" aria-hidden="true" />
                 <span>عالم الصقيع</span>
+              </Link>
+              <Link className="shelf-world-link shelf-world-link--noe" href="/noema">
+                <span className="dot" aria-hidden="true" />
+                <span>عالم التراب</span>
               </Link>
             </div>
           </div>

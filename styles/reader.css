@@ -1981,3 +1981,268 @@
     display: none;
   }
 }
+
+/* ==========================================================================
+   NOEMA — the earth reading room
+   ========================================================================== */
+
+.rdr--noe {
+  --rdr-bg: #eee4d3;
+  --rdr-ink: #2c2118;
+  --rdr-muted: #756553;
+  --rdr-accent: #8f4c2d;
+  --rdr-rule: rgba(73, 55, 36, 0.18);
+  --rdr-quote: #e3d4bb;
+  --rdr-panel: #f8f1e4;
+  --rdr-bar: rgba(35, 26, 18, 0.94);
+  --rdr-bar-ink: #f4e8d5;
+  --rdr-head-fade: #eee4d3;
+}
+
+.rdr--noe[data-theme="night"] {
+  --rdr-bg: #19140f;
+  --rdr-ink: #eadcc6;
+  --rdr-muted: #a2917b;
+  --rdr-accent: #d39a68;
+  --rdr-rule: rgba(234, 220, 198, 0.16);
+  --rdr-quote: #211a13;
+  --rdr-panel: #201911;
+  --rdr-bar: rgba(20, 15, 11, 0.95);
+  --rdr-bar-ink: #eadcc6;
+  --rdr-head-fade: #19140f;
+}
+
+.rdr--noe .rdr-progress__fill {
+  background: linear-gradient(270deg, #8f4c2d, #b07c42 56%, #d8b98b);
+  box-shadow: 0 0 14px rgba(176, 124, 66, 0.4);
+}
+
+.rdr--noe .rdr-bar__source {
+  font-family: var(--lat-display);
+  font-size: 14px;
+  letter-spacing: 0.12em;
+}
+
+.rdr--noe .rdr-tool {
+  border: 1px solid rgba(231, 204, 162, 0.25);
+  border-radius: 4px;
+  color: #f3e4cd;
+}
+
+.rdr--noe .rdr-tool:hover {
+  background: rgba(176, 124, 66, 0.16);
+  border-color: rgba(231, 204, 162, 0.48);
+}
+
+.rdr--noe .rdr-tool[data-on="1"] {
+  background: rgba(176, 124, 66, 0.28);
+  border-color: rgba(231, 204, 162, 0.62);
+  color: #fff5e4;
+}
+
+.rdr--noe .rdr-head {
+  display: block;
+  padding-block: 0;
+  background: var(--rdr-bg);
+  color: var(--rdr-ink);
+  border-block-end: 1px solid var(--rdr-rule);
+}
+
+.rdr-head__inner--noe {
+  max-width: 1080px;
+  padding-block: clamp(84px, 10vh, 120px) clamp(26px, 4vw, 44px);
+  gap: 16px;
+}
+
+.rdr--noe .rdr-kicker {
+  color: var(--rdr-accent);
+}
+
+.rdr--noe .rdr-title {
+  font-family: var(--lat-display);
+  font-weight: 500;
+  color: var(--rdr-ink);
+  max-width: 24ch;
+}
+
+.rdr--noe .rdr-dek {
+  color: var(--rdr-muted);
+  max-width: 56ch;
+}
+
+.rdr--noe .rdr-meta {
+  color: var(--rdr-muted);
+  border-block-start: 1px solid var(--rdr-rule);
+  padding-block-start: 12px;
+}
+
+.rdr--noe .rdr-meta .sep {
+  width: 1px;
+  height: 10px;
+  border-radius: 0;
+  opacity: 0.6;
+}
+
+.rdr--noe .rdr-orig {
+  color: var(--rdr-muted);
+  font-family: var(--lat-text);
+  font-size: 13px;
+}
+
+.rdr-figure-inset--noe {
+  background: rgba(255, 250, 241, 0.5);
+  border: 1px solid var(--rdr-rule);
+  padding: clamp(8px, 1vw, 12px);
+}
+
+.rdr-figure-inset--noe img {
+  filter: sepia(0.12) saturate(0.82) contrast(1.03);
+}
+
+.rdr--noe .rdr-prose figure img {
+  border: 1px solid var(--rdr-rule);
+  padding: 6px;
+  background: rgba(255, 250, 241, 0.55);
+}
+
+.rdr--noe .rdr-prose > p:first-of-type {
+  font-size: 1.06em;
+  color: color-mix(in srgb, var(--rdr-ink) 92%, var(--rdr-accent));
+}
+
+.rdr--noe .rdr-panel {
+  border-radius: 6px;
+}
+
+.rdr--noe .rdr-seal {
+  background: var(--rdr-accent);
+  color: #f8efe0;
+}
+
+.rdr--noe .rdr-sourcecard {
+  background: rgba(255, 250, 241, 0.44);
+  border-color: var(--rdr-rule);
+}
+
+.rdr--noe .rdr-original {
+  color: var(--rdr-accent);
+}
+
+.rdr--noe .rdr-end__btn {
+  border-color: var(--rdr-rule);
+  color: var(--rdr-accent);
+}
+
+.rdr--noe .rdr-end__btn[data-on="1"] {
+  background: var(--rdr-accent);
+  border-color: var(--rdr-accent);
+  color: #f8efe0;
+}
+
+.rdr--noe .rdr-toast {
+  background: #3b3123;
+  color: #f4e8d5;
+}
+
+.rdr--noe .rdr-state__mark {
+  background: rgba(143, 76, 45, 0.16);
+  border-color: rgba(143, 76, 45, 0.4);
+}
+
+.rdr--noe .rdr-state__mark span {
+  background: var(--rdr-accent);
+}
+
+.rdr--noe .rdr-lang {
+  border-color: var(--rdr-rule);
+}
+
+.rdr--noe .rdr-lang button {
+  color: var(--rdr-muted);
+}
+
+.rdr--noe .rdr-lang button[data-on="1"] {
+  background: var(--rdr-accent);
+  color: #f8efe0;
+}
+
+.rdr--noe .rdr-trwait {
+  background: rgba(255, 250, 241, 0.55);
+  border-color: var(--rdr-rule);
+}
+
+.rdr--noe .rdr-trwait__retry {
+  color: var(--rdr-accent);
+  border-color: var(--rdr-accent);
+}
+
+/* skeleton: earth paper, never a flash of fire */
+
+.rdr-skel--noe {
+  background: #eee4d3;
+}
+
+.rdr-skel--noe .rdr-skel__rail {
+  background: rgba(143, 76, 45, 0.12);
+}
+
+.rdr-skel--noe .rdr-skel__rail::after {
+  background: linear-gradient(270deg, rgba(143, 76, 45, 0), #8f4c2d 55%, #d8b98b);
+}
+
+.rdr-skel--noe .rdr-skel__bar {
+  background: rgba(35, 26, 18, 0.95);
+  border-block-end: 1px solid rgba(231, 204, 162, 0.16);
+}
+
+.rdr-skel--noe .rdr-skel__bar .skel {
+  background-image: linear-gradient(
+    90deg,
+    rgba(244, 232, 213, 0.06),
+    rgba(244, 232, 213, 0.17),
+    rgba(244, 232, 213, 0.06)
+  );
+}
+
+.rdr-skel--noe .rdr-skel__head {
+  display: block;
+  min-height: 0;
+  padding-block: 96px 30px;
+  background: #eee4d3;
+  border-block-end: 1px solid rgba(73, 55, 36, 0.14);
+}
+
+.rdr-skel--noe .rdr-skel__head-inner {
+  max-width: 1080px;
+  padding-block: 0 clamp(22px, 3vw, 40px);
+}
+
+.rdr-skel--noe .rdr-skel__head .skel {
+  background-image: linear-gradient(
+    90deg,
+    rgba(73, 55, 36, 0.06),
+    rgba(73, 55, 36, 0.14),
+    rgba(73, 55, 36, 0.06)
+  );
+}
+
+.rdr-skel--noe .rdr-skel__frame {
+  width: min(100% - 2 * var(--gutter), 1080px);
+  margin: 84px auto 0;
+  padding: 10px;
+  border: 1px solid rgba(73, 55, 36, 0.14);
+  background: rgba(255, 250, 241, 0.55);
+}
+
+.rdr-skel--noe .rdr-skel__note {
+  color: #756553;
+}
+
+.rdr-skel--noe .rdr-skel__body .skel {
+  background-image: linear-gradient(
+    90deg,
+    rgba(73, 55, 36, 0.05),
+    rgba(73, 55, 36, 0.12),
+    rgba(73, 55, 36, 0.05)
+  );
+}

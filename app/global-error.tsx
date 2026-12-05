@@ -36,7 +36,7 @@ export default function GlobalError({
               margin: '0 0 18px',
             }}
           >
-            FIRE &amp; FROST
+            FIRE, FROST &amp; EARTH
           </p>
           <h1 style={{ fontSize: 30, lineHeight: 1.2, margin: '0 0 12px' }}>تعذّر فتح القارئ</h1>
           <p style={{ fontSize: 14, lineHeight: 1.9, color: 'rgba(233,229,223,.6)', margin: '0 0 24px' }}>

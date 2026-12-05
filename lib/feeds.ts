@@ -31,6 +31,12 @@ function firstText(source: string, name: string): string {
   return values.length ? cleanText(unwrapCdata(values[0])) : '';
 }
 
+function attributeIn(source: string, tag: string, attribute: string): string | undefined {
+  const re = new RegExp(`<${tag}\\b[^>]*\\b${attribute}\\s*=\\s*["']([^"']+)["']`, 'i');
+  const value = re.exec(source)?.[1];
+  return value ? decodeEntities(value) : undefined;
+}
+
 function imageIn(html: string): { src?: string; alt?: string } {
   const tag = html.match(/<img\b[^>]*>/i)?.[0];
   if (!tag) return {};
@@ -52,7 +58,10 @@ function excerptIn(description: string): string {
     .filter(Boolean);
 
   const usable = paragraphs.filter(
-    (p) => !/^[-–—]\s*by\b/i.test(p) && !/^(read|watch|listen)\s+on\s+/i.test(p),
+    (p) =>
+      !/^[-–—]\s*by\b/i.test(p) &&
+      !/^(read|watch|listen)\s+on\s+/i.test(p) &&
+      !/^the post\b.+\.appeared first on\b/i.test(p),
   );
   const ranked = usable.filter((p) => p.length > 40);
   if (ranked.length) return ranked[0];
@@ -80,13 +89,22 @@ export function parseItems(source: SourceId, xml: string): FeedItem[] {
     if (!title || !link || !/^https?:\/\//i.test(link)) continue;
 
     const description = unwrapCdata(tagAll(block, 'description')[0] ?? '');
-    const image = imageIn(description);
+    const content = unwrapCdata(tagAll(block, 'content:encoded')[0] ?? '');
+    // Noema's `description` is only a WordPress footer; the standfirst lives at
+    // the top of `content:encoded`. Other feeds keep their short description.
+    const excerptSource = source === 'noema' && content ? content : description;
+    const image = imageIn(excerptSource);
     const author = cleanText(unwrapCdata(tagAll(block, 'dc:creator')[0] ?? '')) || undefined;
     const publishedAt = parseDate(cleanText(unwrapCdata(tagAll(block, 'pubDate')[0] ?? '')));
 
+    const thumbnail = attributeIn(block, 'media:thumbnail', 'url');
     const enclosure =
       /<enclosure\b[^>]*\burl\s*=\s*"([^"]+)"/i.exec(block)?.[1] ??
-      /<media:content\b[^>]*\burl\s*=\s*"([^"]+)"/i.exec(block)?.[1];
+      /<media:content\b[^>]*\burl\s*=\s*"([^"]+)"/i.exec(block)?.[1] ??
+      thumbnail;
+    const categories = tagAll(block, 'category')
+      .map((value) => cleanText(unwrapCdata(value)))
+      .filter((value) => value && !/^uncategorized$/i.test(value));
 
     const id = itemId(source, link);
     if (seen.has(id)) continue;
@@ -99,11 +117,12 @@ export function parseItems(source: SourceId, xml: string): FeedItem[] {
       url: link,
       author,
       publishedAt,
-      excerpt: excerptIn(description) || undefined,
+      excerpt: excerptIn(excerptSource) || undefined,
       image: image.src ?? (enclosure ? decodeEntities(enclosure) : undefined),
       imageAlt: image.alt || undefined,
-      section: sectionOf(link) || undefined,
-      kind: kindOf(link),
+      section:
+        (source === 'noema' ? categories[0] : undefined) || sectionOf(link, source) || undefined,
+      kind: kindOf(link, source),
     });
   }
 

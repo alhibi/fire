@@ -7,7 +7,7 @@ import type { SourceId } from './types';
 /**
  * The archive warmer.
  *
- * Every essay in both feeds — not just today's — is translated once and kept
+ * Every essay in all three feeds — not just today's — is translated once and kept
  * on disk. A pass walks newest first, skips anything already translated, and
  * re-checks the whole feed on a timer so a newly published essay joins the
  * Arabic archive without anyone asking for it.

@@ -53,6 +53,34 @@ test('parseItems sorts newest first', () => {
   assert.equal(items[0].kind, 'essay');
 });
 
+const NOEMA_XML = `<rss><channel>
+  <item>
+    <title>Intellectual Debt After Generative AI</title>
+    <link>https://www.noemamag.com/intellectual-debt-after-generative-ai</link>
+    <description><![CDATA[<p>The post <a href="https://www.noemamag.com/intellectual-debt-after-generative-ai">Intellectual Debt After Generative AI</a> appeared first on <a href="https://www.noemamag.com">NOEMA</a>.</p>]]></description>
+    <content:encoded><![CDATA[
+      <p>In March 1992, a programmer wrote a report that would quietly change how we think about software.</p>
+      <p>The rest of the essay.</p>
+    ]]></content:encoded>
+    <media:thumbnail url="https://noemamag.imgix.net/2026/12/card.jpg?fm=pjpg&amp;w=1200" />
+    <dc:creator>James O'Sullivan</dc:creator>
+    <pubDate>Thu, 03 Dec 2026 14:19:30 +0000</pubDate>
+  </item>
+</channel></rss>`;
+
+test('parseItems reads Noema standfirsts from content:encoded and its imgix thumbnail', () => {
+  const items = parseItems('noema', NOEMA_XML);
+  assert.equal(items.length, 1);
+  const item = items[0];
+  assert.equal(item.title, 'Intellectual Debt After Generative AI');
+  assert.equal(item.author, "James O'Sullivan");
+  assert.match(item.excerpt ?? '', /^In March 1992/);
+  assert.equal(item.image, 'https://noemamag.imgix.net/2026/12/card.jpg?fm=pjpg&w=1200');
+  assert.equal(item.kind, 'essay');
+  assert.equal(item.section, undefined);
+  assert.equal(item.publishedAt, '2026-12-03T14:19:30.000Z');
+});
+
 test('parseItems ignores entries without a usable link', () => {
   const items = parseItems(
     'aeon',

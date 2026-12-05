@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { scheduleArchiveBatch } from '@/lib/catalog-archive';
 import { getFeed } from '@/lib/feeds';
 import { asSourceId } from '@/lib/sources';
 
@@ -12,6 +13,10 @@ export async function GET(request: Request) {
   }
 
   const force = url.searchParams.get('force') === '1';
+
+  // Every world view helps the catalog grow toward full text; the marker keeps
+  // the crawl to one small batch per window regardless of traffic.
+  await scheduleArchiveBatch(10);
 
   try {
     const snapshot = await getFeed(source, { force });

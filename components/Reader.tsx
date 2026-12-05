@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { fetchArticle } from '@/lib/clientFeed';
 import { arabicDate, minutesLabel } from '@/lib/format';
 import { readOffline, saveOffline } from '@/lib/offline';
-import { SOURCES, imageSrcSet, readHref } from '@/lib/sources';
+import { SOURCES, imageSrcSet, readHref, worldMode } from '@/lib/sources';
 import { library, useLibrary, type LibrarySeed } from '@/lib/store';
 import type { Translation } from '@/lib/translate';
 import type { Article, ArticleMeta, ExtractionResult, FeedItem, SourceId } from '@/lib/types';
@@ -400,7 +400,7 @@ export function Reader({
 
   return (
     <div
-      className={`rdr rdr--${source === 'psyche' ? 'psy' : 'aeo'}`}
+      className={`rdr rdr--${worldMode(source)}`}
       data-theme={prefs.theme}
       style={vars}
     >
@@ -539,7 +539,9 @@ export function Reader({
               {meta.author && meta.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
               {meta.publishedAt ? <span>{arabicDate(meta.publishedAt)}</span> : null}
               <span className="sep" aria-hidden="true" />
-              <span>{active ? 'النسخة العربية · ترجمة آلية' : 'النص الكامل من psyche.co'}</span>
+              <span>
+                {active ? 'النسخة العربية · ترجمة آلية' : `النص الكامل من ${sourceConfig.domain}`}
+              </span>
               {fromDevice ? (
                 <>
                   <span className="sep" aria-hidden="true" />
@@ -547,6 +549,80 @@ export function Reader({
                 </>
               ) : null}
             </div>
+          </div>
+        </header>
+      ) : source === 'noema' ? (
+        <header className="rdr-head rdr-head--noe">
+          <div className="rdr-head__inner rdr-head__inner--noe">
+            <div className="rdr-kicker">
+              <span>{meta.section ?? 'Noema'}</span>
+              <span className="dot" aria-hidden="true" />
+              <span>NOEMA</span>
+              {data ? (
+                <>
+                  <span className="dot" aria-hidden="true" />
+                  <span>{minutesLabel(data.minutes)}</span>
+                </>
+              ) : null}
+            </div>
+            {active ? (
+              <>
+                <h1 className="rdr-title rdr-title--ar" dir="rtl" lang="ar">
+                  {active.title}
+                </h1>
+                {active.dek ? (
+                  <p className="rdr-dek rdr-dek--ar" dir="rtl" lang="ar">
+                    {active.dek}
+                  </p>
+                ) : null}
+                <p className="rdr-orig" dir="ltr" lang="en">
+                  {meta.title}
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 className="rdr-title" dir="ltr" lang="en">
+                  {meta.title}
+                </h1>
+                {meta.dek ? (
+                  <p className="rdr-dek" dir="ltr" lang="en">
+                    {meta.dek}
+                  </p>
+                ) : null}
+              </>
+            )}
+            <div className="rdr-meta">
+              {meta.author ? <strong>{meta.author}</strong> : null}
+              {meta.author && meta.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
+              {meta.publishedAt ? <span>{arabicDate(meta.publishedAt)}</span> : null}
+              <span className="sep" aria-hidden="true" />
+              <span>
+                {active ? 'النسخة العربية · ترجمة آلية' : `النص الكامل من ${sourceConfig.domain}`}
+              </span>
+              {fromDevice ? (
+                <>
+                  <span className="sep" aria-hidden="true" />
+                  <span>نسخة محفوظة على جهازك</span>
+                </>
+              ) : null}
+            </div>
+            {meta.heroImage ? (
+              <figure className="rdr-figure-inset rdr-figure-inset--noe">
+                <img
+                  src={meta.heroImage}
+                  srcSet={imageSrcSet(meta.heroImage, [720, 1080, 1440, 1800])}
+                  sizes="100vw"
+                  alt={meta.imageAlt ?? ''}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
+                />
+                <figcaption>
+                  <span dir="ltr">{meta.imageAlt ?? meta.title}</span>
+                  <span>{meta.section ?? 'Noema'}</span>
+                </figcaption>
+              </figure>
+            ) : null}
           </div>
         </header>
       ) : (
@@ -594,7 +670,9 @@ export function Reader({
               {meta.author && meta.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
               {meta.publishedAt ? <span>{arabicDate(meta.publishedAt)}</span> : null}
               <span className="sep" aria-hidden="true" />
-              <span>{active ? 'النسخة العربية · ترجمة آلية' : 'النص الكامل من aeon.co'}</span>
+              <span>
+                {active ? 'النسخة العربية · ترجمة آلية' : `النص الكامل من ${sourceConfig.domain}`}
+              </span>
             </div>
             {meta.heroImage ? (
               <figure className="rdr-figure-inset">
@@ -697,7 +775,7 @@ export function Reader({
                     ) : null}
                     {meta.publishedAt ? <span>{arabicDate(meta.publishedAt)}</span> : null}
                     <span className="sep" aria-hidden="true" />
-                    <span>{source === 'psyche' ? 'psyche.co' : 'aeon.co'}</span>
+                    <span>{sourceConfig.domain}</span>
                   </div>
                   {active ? (
                     <span className="rdr-sourcecard__note">

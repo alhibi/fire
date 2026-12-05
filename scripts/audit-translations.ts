@@ -23,6 +23,7 @@ const seenUrls = new Map<string, string>();
 const per: Record<SourceId, { files: number; words: number }> = {
   psyche: { files: 0, words: 0 },
   aeon: { files: 0, words: 0 },
+  noema: { files: 0, words: 0 },
 };
 
 const ARABIC = /[\u0600-\u06FF]/;
@@ -147,7 +148,7 @@ async function main() {
     per[record.source].words += record.words;
   }
 
-  console.log('FIRE & FROST · Arabic archive audit');
+  console.log('FIRE, FROST & EARTH · Arabic archive audit');
   console.log(
     `format v${TRANSLATION_VERSION} · ${files.length} files · ${totalWords.toLocaleString('en-US')} words · ${(totalBytes / 1024 / 1024).toFixed(2)} MB`,
   );
@@ -155,6 +156,7 @@ async function main() {
     `psyche: ${per.psyche.files} files / ${per.psyche.words.toLocaleString('en-US')} words`,
   );
   console.log(`aeon:   ${per.aeon.files} files / ${per.aeon.words.toLocaleString('en-US')} words`);
+  console.log(`noema:  ${per.noema.files} files / ${per.noema.words.toLocaleString('en-US')} words`);
 
   const showAll = process.argv.includes('--all');
   const shown = showAll ? warnings.length : 12;

@@ -2,6 +2,23 @@
   "name": "fire-and-frost",
   "version": "1.0.0",
   "private": true,
+  "description": "Arabic-first editorial reader for Psyche, Aeon and Noema: durable catalog, prepared Arabic editions and an offline library.",
+  "homepage": "https://art.freebuff.site",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alhibi/fire"
+  },
+  "keywords": [
+    "arabic",
+    "reader",
+    "translation",
+    "nextjs",
+    "cloudflare-workers",
+    "d1",
+    "psyche",
+    "aeon",
+    "noema"
+  ],
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "next build",

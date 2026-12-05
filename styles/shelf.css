@@ -60,6 +60,10 @@
   color: #a7ccdf;
 }
 
+.shelf-brand .earth {
+  color: #d2a76a;
+}
+
 .shelf-brand .amp {
   opacity: 0.45;
   letter-spacing: 0;
@@ -105,6 +109,13 @@
   height: 5px;
   background: #9fc4d6;
   transform: rotate(45deg);
+}
+
+.shelf-world-link--noe .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50% 50% 2px 2px;
+  background: #c6a46e;
 }
 
 .shelf-main {
@@ -264,6 +275,12 @@
   color: #a9cfdf;
   border: 1px solid rgba(111, 157, 177, 0.3);
   background: rgba(111, 157, 177, 0.08);
+}
+
+.shelf-chip--noema {
+  color: #d6b581;
+  border: 1px solid rgba(198, 164, 110, 0.32);
+  background: rgba(198, 164, 110, 0.08);
 }
 
 .shelf-item__title {

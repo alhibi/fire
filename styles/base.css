@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FIRE & FROST — shared base
+   FIRE, FROST & EARTH — shared base
    One technical foundation: tokens, type scale, reading rules.
    ========================================================================== */
 
@@ -35,6 +35,16 @@
   --aeo-night: #0a1620;
   --aeo-line: rgba(12, 28, 39, 0.15);
   --aeo-paper: #f2f5f6;
+
+  --noe-bg: #e8ddc9;
+  --noe-bg-soft: #f2eadb;
+  --noe-ink: #2c2118;
+  --noe-muted: #6f6252;
+  --noe-clay: #8f4c2d;
+  --noe-ochre: #b07c42;
+  --noe-olive: #5b6148;
+  --noe-line: rgba(44, 33, 24, 0.17);
+  --noe-paper: #f8f1e4;
 
   --app-bg: #0a0b0c;
   --app-ink: #e8e4de;

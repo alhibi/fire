@@ -48,11 +48,12 @@ function sitemapItems(source: SourceId, xml: string): FeedItem[] {
     }
     if (!/^https?:$/.test(parsed.protocol)) continue;
     const parts = parsed.pathname.split('/').filter(Boolean);
-    if (parts.length < 2) continue;
+    // Noema publishes articles at the root; the others use a section prefix.
+    if (source !== 'noema' && parts.length < 2) continue;
 
-    const kind = kindOf(parsed.toString());
-    const section = sectionOf(parsed.toString());
-    if (kind === 'video' || !isArticleSection(source, section)) continue;
+    const kind = kindOf(parsed.toString(), source);
+    const section = sectionOf(parsed.toString(), source);
+    if (kind === 'video' || (source !== 'noema' && !isArticleSection(source, section))) continue;
 
     const id = itemId(source, parsed.toString());
     if (seen.has(id)) continue;
@@ -80,17 +81,26 @@ function sitemapItems(source: SourceId, xml: string): FeedItem[] {
   return items;
 }
 
-async function fetchSitemap(source: SourceId): Promise<FeedItem[]> {
-  const response = await fetch(SOURCES[source].sitemapUrl, {
-    cache: 'no-store',
-    headers: {
-      'user-agent': UA,
-      accept: 'application/xml, text/xml;q=0.9, */*;q=0.8',
-    },
-    signal: AbortSignal.timeout(45_000),
-  });
-  if (!response.ok) throw new Error(`sitemap ${source} ${response.status}`);
-  return sitemapItems(source, await response.text());
+async function fetchSitemaps(source: SourceId): Promise<FeedItem[]> {
+  const urls = SOURCES[source].sitemapUrls ?? [SOURCES[source].sitemapUrl];
+  const pages = await Promise.allSettled(
+    urls.map(async (sitemapUrl) => {
+      const response = await fetch(sitemapUrl, {
+        cache: 'no-store',
+        headers: {
+          'user-agent': UA,
+          accept: 'application/xml, text/xml;q=0.9, */*;q=0.8',
+        },
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (!response.ok) throw new Error(`sitemap ${source} ${response.status}`);
+      return sitemapItems(source, await response.text());
+    }),
+  );
+
+  const items = pages.flatMap((page) => (page.status === 'fulfilled' ? page.value : []));
+  if (!items.length) throw new Error(`sitemap ${source} empty`);
+  return items;
 }
 
 function archiveItems(): FeedItem[] {
@@ -99,8 +109,8 @@ function archiveItems(): FeedItem[] {
     source: record.source as SourceId,
     title: record.title,
     url: record.url,
-    section: sectionOf(record.url) || undefined,
-    kind: kindOf(record.url),
+    section: sectionOf(record.url, record.source as SourceId) || undefined,
+    kind: kindOf(record.url, record.source as SourceId),
   }));
 }
 
@@ -112,10 +122,35 @@ export interface CatalogSyncResult {
   catalog: number;
 }
 
+export interface CatalogSourceSyncResult {
+  source: SourceId;
+  sitemap: number;
+  inserted: number;
+}
+
+/**
+ * Discover one publisher's whole archive.
+ *
+ * Each source is stored and marked on its own: if one sitemap is unreachable —
+ * or the daily row budget runs out halfway through — the other publishers are
+ * unaffected and this one is retried on a later request instead of being
+ * skipped forever by a single global marker.
+ */
+export async function syncCatalogSource(source: SourceId): Promise<CatalogSourceSyncResult> {
+  const items = await fetchSitemaps(source);
+  const inserted = await insertCatalogItems(items, { strict: true });
+  return { source, sitemap: items.length, inserted };
+}
+
 export async function syncCatalogFromSources(): Promise<CatalogSyncResult> {
-  const sitemaps = await Promise.allSettled(SOURCE_IDS.map((source) => fetchSitemap(source)));
-  const sitemapItemsAll = sitemaps.flatMap((result) =>
-    result.status === 'fulfilled' ? result.value : [],
+  const synced = await Promise.allSettled(SOURCE_IDS.map((source) => syncCatalogSource(source)));
+  const sitemap = synced.reduce(
+    (total, result) => total + (result.status === 'fulfilled' ? result.value.sitemap : 0),
+    0,
+  );
+  const inserted = synced.reduce(
+    (total, result) => total + (result.status === 'fulfilled' ? result.value.inserted : 0),
+    0,
   );
 
   const feeds = await Promise.allSettled(SOURCE_IDS.map((source) => getFeed(source)));
@@ -125,12 +160,11 @@ export async function syncCatalogFromSources(): Promise<CatalogSyncResult> {
 
   const archiveItemsAll = archiveItems();
 
-  const inserted = await insertCatalogItems(sitemapItemsAll);
   await rememberFeedItems(feedItemsAll);
   await rememberTranslatedItems(archiveItemsAll);
 
   return {
-    sitemap: sitemapItemsAll.length,
+    sitemap,
     inserted,
     feed: feedItemsAll.length,
     archive: archiveItemsAll.length,

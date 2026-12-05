@@ -22,7 +22,7 @@ type StoredRecord = {
   title: string;
   words: number;
   minutes: number;
-  source: 'psyche' | 'aeon';
+  source: 'psyche' | 'aeon' | 'noema';
   sourceDigest: string;
 };
 
@@ -40,7 +40,7 @@ function usable(value: unknown): value is StoredRecord {
     record.words > 0 &&
     typeof record.minutes === 'number' &&
     record.minutes > 0 &&
-    (record.source === 'psyche' || record.source === 'aeon') &&
+    (record.source === 'psyche' || record.source === 'aeon' || record.source === 'noema') &&
     typeof record.sourceDigest === 'string'
   );
 }

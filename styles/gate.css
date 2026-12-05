@@ -1,5 +1,5 @@
 /* ==========================================================================
-   The gate — two worlds, one threshold
+   The gate — three worlds, one threshold
    ========================================================================== */
 
 .gate {
@@ -11,11 +11,11 @@
   isolation: isolate;
 }
 
-/* --- the two sides -------------------------------------------------------- */
+/* --- the three sides ------------------------------------------------------ */
 
 .gate__side {
   position: relative;
-  flex: 1 1 50%;
+  flex: 1 1 33.333%;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -24,20 +24,14 @@
   transition: flex-grow 0.95s var(--ease-out);
 }
 
-.gate[data-hover="psyche"] .gate__side--psyche {
-  flex-grow: 1.24;
+.gate[data-hover] .gate__side {
+  flex-grow: 0.91;
 }
 
-.gate[data-hover="psyche"] .gate__side--aeon {
-  flex-grow: 0.88;
-}
-
-.gate[data-hover="aeon"] .gate__side--aeon {
-  flex-grow: 1.24;
-}
-
-.gate[data-hover="aeon"] .gate__side--psyche {
-  flex-grow: 0.88;
+.gate[data-hover="psyche"] .gate__side--psyche,
+.gate[data-hover="aeon"] .gate__side--aeon,
+.gate[data-hover="noema"] .gate__side--noema {
+  flex-grow: 1.2;
 }
 
 .gate__side--psyche {
@@ -57,6 +51,20 @@
 .gate__side--aeon {
   background: linear-gradient(205deg, #fbfdfe 0%, #eaf1f4 38%, #d9e6ec 72%, #cadde5 100%);
   color: #0b1d2a;
+}
+
+.gate__side--noema {
+  background:
+    radial-gradient(120% 100% at 18% 0%, #756246 0%, #50432f 30%, #30291e 64%, #15110c 100%);
+  color: #f2e7d2;
+}
+
+.gate__side--noema::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle at 74% 82%, rgba(199, 159, 99, 0.12), transparent 48%);
+  pointer-events: none;
 }
 
 /* --- textures ------------------------------------------------------------- */
@@ -110,6 +118,30 @@
   background-size: calc(100% / 6) 100%;
 }
 
+/* Noema: cut earth, pressed into contour lines */
+.gate__terrain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background:
+    repeating-radial-gradient(
+      ellipse 120% 70% at 16% 104%,
+      transparent 0 17px,
+      rgba(235, 204, 154, 0.11) 18px 19px
+    ),
+    linear-gradient(115deg, transparent 0 58%, rgba(238, 213, 171, 0.07) 58% 58.2%, transparent 58.2%);
+}
+
+.gate__terrain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+  mix-blend-mode: soft-light;
+  opacity: 0.32;
+}
+
 /* --- giant ghost wordmark (Psyche only) ----------------------------------- */
 
 .gate__ghost {
@@ -128,6 +160,18 @@
   pointer-events: none;
   user-select: none;
   white-space: nowrap;
+}
+
+.gate__ghost--noema {
+  top: 17%;
+  font-size: clamp(62px, 6.6vw, 112px);
+  letter-spacing: -0.02em;
+  -webkit-text-stroke: 1px rgba(222, 190, 137, 0.28);
+}
+
+.gate__grain--earth {
+  opacity: 0.09;
+  mix-blend-mode: soft-light;
 }
 
 /* --- content -------------------------------------------------------------- */
@@ -182,6 +226,10 @@
   color: rgba(12, 28, 39, 0.62);
 }
 
+.gate__side--noema .gate__top {
+  color: rgba(244, 229, 205, 0.76);
+}
+
 .gate__headline-block {
   display: flex;
   flex-direction: column;
@@ -200,6 +248,12 @@
   padding-block: clamp(40px, 9vh, 100px);
   border-block-start: 1px solid rgba(12, 28, 39, 0.18);
   max-width: 27ch;
+}
+
+.gate__side--noema .gate__headline-block {
+  padding-block: clamp(34px, 7vh, 82px);
+  border-block-start: 1px solid rgba(236, 209, 166, 0.2);
+  max-width: 28ch;
 }
 
 .gate__kicker {
@@ -233,6 +287,18 @@
   transform: rotate(45deg);
 }
 
+.gate__side--noema .gate__kicker {
+  color: #d7b177;
+}
+
+.gate__side--noema .gate__kicker::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px 50% 50% 50%;
+  box-shadow: 0 0 14px rgba(215, 177, 119, 0.55);
+  transform: rotate(45deg);
+}
+
 .gate__headline {
   font-family: var(--ar-display);
   font-weight: 700;
@@ -252,6 +318,14 @@
   letter-spacing: 0;
 }
 
+.gate__side--noema .gate__headline {
+  font-family: var(--ar-display);
+  font-weight: 600;
+  font-size: clamp(27px, 3.05vw, 44px);
+  line-height: 1.28;
+  color: #f7ecd9;
+}
+
 .gate__line {
   font-family: var(--ar-sans);
   font-size: clamp(13px, 1.05vw, 15px);
@@ -263,6 +337,10 @@
 
 .gate__side--aeon .gate__line {
   color: rgba(12, 28, 39, 0.62);
+}
+
+.gate__side--noema .gate__line {
+  color: rgba(240, 223, 198, 0.68);
 }
 
 /* --- latest glimpse -------------------------------------------------------- */
@@ -287,6 +365,11 @@
   align-items: flex-start;
 }
 
+.gate__side--noema .gate__latest {
+  border-block-start: 1px solid rgba(224, 193, 144, 0.22);
+  align-items: flex-start;
+}
+
 .gate__latest-media {
   flex: 0 0 auto;
   width: 58px;
@@ -304,6 +387,14 @@
   background: #fff;
 }
 
+.gate__side--noema .gate__latest-media {
+  width: 78px;
+  height: 58px;
+  border-radius: 50% 50% 4px 4px;
+  border: 1px solid rgba(231, 201, 154, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+}
+
 .gate__latest-media img {
   width: 100%;
   height: 100%;
@@ -314,6 +405,10 @@
 
 .gate__side--aeon .gate__latest-media img {
   filter: saturate(0.62) contrast(1.02);
+}
+
+.gate__side--noema .gate__latest-media img {
+  filter: sepia(0.16) saturate(0.82) contrast(1.03);
 }
 
 .gate__side:hover .gate__latest-media img {
@@ -337,6 +432,10 @@
   letter-spacing: 0.02em;
 }
 
+.gate__side--noema .gate__latest-label {
+  color: rgba(220, 185, 129, 0.7);
+}
+
 .gate__latest-title {
   font-family: var(--lat-text);
   font-size: 14.5px;
@@ -350,6 +449,10 @@
 
 .gate__side--aeon .gate__latest-title {
   color: #122a38;
+}
+
+.gate__side--noema .gate__latest-title {
+  color: rgba(248, 237, 220, 0.94);
 }
 
 /* --- enter affordance ------------------------------------------------------ */
@@ -397,6 +500,20 @@
   transform: none;
 }
 
+.gate__side--noema .gate__enter {
+  color: #f5e6cf;
+  border: 1px solid rgba(218, 181, 122, 0.4);
+  border-radius: 8px;
+  background: rgba(176, 132, 73, 0.1);
+}
+
+.gate__side--noema:hover .gate__enter {
+  background: rgba(176, 132, 73, 0.24);
+  border-color: rgba(233, 199, 143, 0.7);
+  box-shadow: 0 0 30px rgba(176, 132, 73, 0.2);
+  transform: translateX(-4px);
+}
+
 .gate__arrow {
   width: 22px;
   height: 1px;
@@ -427,23 +544,41 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 50%;
   width: 1px;
   z-index: 8;
   transform: translateX(-50%);
+  pointer-events: none;
+  animation: seamIn 1.4s var(--ease-out) both;
+}
+
+.gate__seam--one {
+  left: 33.3333%;
   background: linear-gradient(
     180deg,
     transparent 0%,
     rgba(240, 150, 100, 0.55) 16%,
     rgba(255, 242, 232, 0.92) 44%,
-    rgba(170, 210, 228, 0.8) 62%,
+    rgba(224, 197, 158, 0.65) 64%,
     transparent 100%
   );
   box-shadow:
     0 0 26px rgba(226, 87, 43, 0.35),
-    0 0 70px rgba(120, 170, 196, 0.22);
-  transition: left 0.95s var(--ease-out);
-  animation: seamIn 1.4s var(--ease-out) both;
+    0 0 60px rgba(120, 170, 196, 0.16);
+}
+
+.gate__seam--two {
+  left: 66.6667%;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(170, 210, 228, 0.65) 20%,
+    rgba(255, 250, 239, 0.82) 44%,
+    rgba(222, 184, 123, 0.7) 68%,
+    transparent 100%
+  );
+  box-shadow:
+    0 0 26px rgba(120, 170, 196, 0.22),
+    0 0 60px rgba(176, 132, 73, 0.2);
 }
 
 @keyframes seamIn {
@@ -457,13 +592,7 @@
   }
 }
 
-.gate[data-hover="psyche"] .gate__seam {
-  left: 58%;
-}
-
-.gate[data-hover="aeon"] .gate__seam {
-  left: 42%;
-}
+/* The three seams stay at the thirds while the panels breathe. */
 
 /* --- brand ----------------------------------------------------------------- */
 
@@ -496,6 +625,10 @@
 
 .gate__brand .cold {
   color: #a7ccdf;
+}
+
+.gate__brand .earth {
+  color: #d2a76a;
 }
 
 .gate__brand .amp {
@@ -544,6 +677,18 @@
   animation-delay: 0.28s;
 }
 
+.gate__side--noema .gate__top {
+  animation-delay: 0.16s;
+}
+
+.gate__side--noema .gate__headline-block {
+  animation-delay: 0.26s;
+}
+
+.gate__side--noema .gate__foot {
+  animation-delay: 0.36s;
+}
+
 @keyframes gateIn {
   from {
     opacity: 0;
@@ -575,6 +720,11 @@
     radial-gradient(70% 90% at 22% 45%, #ffffff 0%, #cfe4ee 30%, #4f839c 66%, #0c1f2b 100%);
 }
 
+.wt--noema {
+  background:
+    radial-gradient(70% 90% at 70% 45%, #d8bc8c 0%, #9b7648 26%, #4f4029 62%, #15110c 100%);
+}
+
 .wt--run {
   animation: veil 1.05s cubic-bezier(0.65, 0, 0.35, 1) both;
 }
@@ -600,6 +750,12 @@
 
 /* --- responsive ------------------------------------------------------------ */
 
+@media (max-width: 1200px) {
+  .gate__top-meta {
+    display: none;
+  }
+}
+
 @media (max-width: 960px) {
   .gate {
     flex-direction: column;
@@ -613,7 +769,8 @@
     transition: none;
   }
 
-  .gate__side--aeon {
+  .gate__side--aeon,
+  .gate__side--noema {
     border-block-start: 1px solid rgba(255, 255, 255, 0.16);
   }
 
@@ -633,7 +790,8 @@
     max-width: 34ch;
   }
 
-  .gate__side--aeon .gate__headline-block {
+  .gate__side--aeon .gate__headline-block,
+  .gate__side--noema .gate__headline-block {
     margin-inline-end: 0;
     border-block-start: 0;
     padding-block: 12px;
@@ -665,9 +823,14 @@
     height: 52px;
   }
 
-  .gate__side--aeon .gate__latest-media {
+  .gate__side--aeon .gate__latest-media,
+  .gate__side--noema .gate__latest-media {
     width: 78px;
     height: 52px;
+  }
+
+  .gate__ghost--noema {
+    display: none;
   }
 }
 
@@ -680,7 +843,8 @@
     font-size: clamp(27px, 8vw, 34px);
   }
 
-  .gate__side--aeon .gate__headline {
+  .gate__side--aeon .gate__headline,
+  .gate__side--noema .gate__headline {
     font-size: clamp(24px, 7vw, 30px);
   }
 

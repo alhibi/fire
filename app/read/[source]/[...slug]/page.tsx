@@ -7,7 +7,7 @@ import { ReaderSkeleton } from '@/components/ReaderSkeleton';
 import { getStoredArticle, rememberArticle } from '@/lib/catalog';
 import { extractArticle } from '@/lib/extract';
 import { getFeed } from '@/lib/feeds';
-import { SOURCES, asSourceId, itemId, plausibleTitle, sectionOf } from '@/lib/sources';
+import { SOURCES, asSourceId, itemId, plausibleTitle, sectionOf, worldMode } from '@/lib/sources';
 import { ensureTranslation, readTranslation, storedTranslation } from '@/lib/translate';
 import type { ArticleMeta, ExtractionResult, SourceId } from '@/lib/types';
 
@@ -42,7 +42,7 @@ export default async function ReadPage({ params }: { params: Promise<Params> }) 
   // The shell answers at once; the extraction streams into it. Fetching the
   // full text is the slow part, and no one should stare at a blank page for it.
   return (
-    <Suspense fallback={<ReaderSkeleton kind={id === 'aeon' ? 'aeo' : 'psy'} />}>
+    <Suspense fallback={<ReaderSkeleton kind={worldMode(id)} />}>
       <ArticleRoom id={id} url={buildUrl(id, slug)} />
     </Suspense>
   );
@@ -69,7 +69,7 @@ async function ArticleRoom({ id, url }: { id: SourceId; url: string }) {
     source: id,
     url,
     title: plausibleTitle(url),
-    section: sectionOf(url) || undefined,
+    section: sectionOf(url, id) || undefined,
     kind: 'essay',
   };
 

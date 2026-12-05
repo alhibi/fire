@@ -3,8 +3,8 @@
  * title block, and the measure of the prose. Shared by the route boundary and
  * the in-page Suspense fallback so the hand-off is invisible.
  */
-export function ReaderSkeleton({ kind }: { kind: 'psy' | 'aeo' }) {
-  const name = kind === 'aeo' ? 'Aeon' : 'Psyche';
+export function ReaderSkeleton({ kind }: { kind: 'psy' | 'aeo' | 'noe' }) {
+  const name = kind === 'aeo' ? 'Aeon' : kind === 'noe' ? 'Noema' : 'Psyche';
 
   return (
     <div id="main" className={`rdr-skel rdr-skel--${kind}`} aria-busy="true">
@@ -17,7 +17,7 @@ export function ReaderSkeleton({ kind }: { kind: 'psy' | 'aeo' }) {
       </div>
 
       <div className="rdr-skel__head" aria-hidden="true">
-        {kind === 'aeo' ? (
+        {kind !== 'psy' ? (
           <div className="rdr-skel__frame">
             <span className="skel skel--plate" />
           </div>

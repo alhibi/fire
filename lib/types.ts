@@ -1,4 +1,4 @@
-export type SourceId = 'psyche' | 'aeon';
+export type SourceId = 'psyche' | 'aeon' | 'noema';
 
 export type ItemKind = 'essay' | 'video' | 'conversation' | 'guide' | 'idea' | 'other';
 

@@ -4,17 +4,18 @@ import { WorldTransitionProvider } from '@/components/WorldTransition';
 import '@/styles/base.css';
 import '@/styles/gate.css';
 import '@/styles/worlds.css';
+import '@/styles/noema.css';
 import '@/styles/reader.css';
 import '@/styles/shelf.css';
 
 export const metadata: Metadata = {
   title: {
-    default: 'FIRE & FROST — قارئ Psyche و Aeon',
-    template: '%s · FIRE & FROST',
+    default: 'FIRE, FROST & EARTH — قارئ Psyche وAeon وNoema',
+    template: '%s · FIRE, FROST & EARTH',
   },
   description:
-    'قارئ عربي تحريري لعالمين: Psyche، عالم اللهب، وAeon، عالم الصقيع. قراءة كاملة، حفظ، وسجل قراءة على جهازك.',
-  applicationName: 'FIRE & FROST',
+    'قارئ عربي تحريري لثلاثة عوالم: Psyche عالم اللهب، Aeon عالم الصقيع، وNoema عالم التراب. قراءة كاملة، حفظ، وسجل قراءة على جهازك.',
+  applicationName: 'FIRE, FROST & EARTH',
   robots: { index: false, follow: false },
 };
 
@@ -33,6 +34,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://images.aeonmedia.co" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://images.aeonmedia.co" />
+        <link rel="preconnect" href="https://noemamag.imgix.net" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://noemamag.imgix.net" />
+        <link rel="dns-prefetch" href="https://www.noemamag.com" />
         <link
           rel="stylesheet"
           href="https://cdn.jsdelivr.net/npm/@dawod/thmanyah-font-web@1.2.0/index.min.css"

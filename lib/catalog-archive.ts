@@ -1,4 +1,6 @@
+import { after } from 'next/server';
 import {
+  claimArchiveBatch,
   countArchiveRemaining,
   listArchiveCandidates,
   markArchiveAttempt,
@@ -23,6 +25,24 @@ export interface ArchiveBatchResult {
   archived: number;
   failed: number;
   remaining: number;
+}
+
+/**
+ * Let an ordinary page view advance the full-text archive a little.
+ *
+ * A claim marker in D1 keeps this to one small batch per ten minutes across
+ * every isolate, so a busy day cannot turn the archive into a crawl storm. The
+ * batch runs after the response, and each article is stored once.
+ */
+export async function scheduleArchiveBatch(limit = 10): Promise<void> {
+  if (!(await claimArchiveBatch())) return;
+
+  const run = () => archiveCatalogBatch({ limit }).catch(() => {});
+  try {
+    after(run);
+  } catch {
+    void run();
+  }
 }
 
 export async function archiveCatalogBatch(

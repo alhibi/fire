@@ -34,7 +34,15 @@ function Latest({ item }: { item: FeedItem | null }) {
   );
 }
 
-export function Gate({ psyche, aeon }: { psyche: FeedItem | null; aeon: FeedItem | null }) {
+export function Gate({
+  psyche,
+  aeon,
+  noema,
+}: {
+  psyche: FeedItem | null;
+  aeon: FeedItem | null;
+  noema: FeedItem | null;
+}) {
   const [hover, setHover] = useState<SourceId | null>(null);
   const cross = useWorldTransition();
 
@@ -45,7 +53,10 @@ export function Gate({ psyche, aeon }: { psyche: FeedItem | null; aeon: FeedItem
 
   return (
     <main className="gate" data-hover={hover ?? undefined} onMouseLeave={() => setHover(null)}>
-      <h1 className="visually-hidden">FIRE &amp; FROST — قارئ تحريري لعالمين: Psyche عالم اللهب وAeon عالم الصقيع</h1>
+      <h1 className="visually-hidden">
+        FIRE, FROST &amp; EARTH — قارئ تحريري لثلاثة عوالم: Psyche عالم اللهب، Aeon عالم
+        الصقيع، وNoema عالم التراب
+      </h1>
       <a
         className="gate__side gate__side--psyche"
         href="/psyche"
@@ -118,14 +129,55 @@ export function Gate({ psyche, aeon }: { psyche: FeedItem | null; aeon: FeedItem
         </div>
       </a>
 
-      <div className="gate__seam" aria-hidden="true" />
+      <a
+        className="gate__side gate__side--noema"
+        href="/noema"
+        onClick={enter('noema')}
+        onMouseEnter={() => setHover('noema')}
+        onFocus={() => setHover('noema')}
+        aria-label="ادخل Noema — عالم التراب"
+      >
+        <div className="gate__terrain" aria-hidden="true" />
+        <div className="gate__grain gate__grain--earth" aria-hidden="true" />
+        <div className="gate__ghost gate__ghost--noema" aria-hidden="true">
+          NOEMA
+        </div>
+
+        <div className="gate__inner">
+          <div className="gate__top">
+            <span className="gate__index">03</span>
+            <span className="gate__top-divider" aria-hidden="true" />
+            <span>NOEMAMAG.COM</span>
+            <span className="gate__top-meta">{SOURCES.noema.tagline}</span>
+          </div>
+
+          <div className="gate__headline-block">
+            <span className="gate__kicker">عالم التراب</span>
+            <h2 className="gate__headline">ما تنبت به الأرض من فكر</h2>
+            <p className="gate__line">{SOURCES.noema.blurb}</p>
+          </div>
+
+          <div className="gate__foot">
+            <Latest item={noema} />
+            <span className="gate__enter">
+              ادخل Noema
+              <span className="gate__arrow" aria-hidden="true" />
+            </span>
+          </div>
+        </div>
+      </a>
+
+      <div className="gate__seam gate__seam--one" aria-hidden="true" />
+      <div className="gate__seam gate__seam--two" aria-hidden="true" />
 
       <div className="gate__brand">
         <span className="warm">FIRE</span>
-        <span className="amp">&amp;</span>
+        <span className="amp">,</span>
         <span className="cold">FROST</span>
+        <span className="amp">&amp;</span>
+        <span className="earth">EARTH</span>
         <span className="gate__brand-sep" aria-hidden="true" />
-        <span className="gate__brand-ar">قارئ تحريري لعالمين</span>
+        <span className="gate__brand-ar">قارئ تحريري لثلاثة عوالم</span>
       </div>
     </main>
   );

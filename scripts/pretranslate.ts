@@ -11,7 +11,7 @@ import { ensureTranslation, readTranslation, storedTranslation } from '../lib/tr
  * Cloudflare's egress is rejected by the translation provider, so the runtime
  * cannot reliably translate an essay the first time a reader opens it. This
  * script does that work in the build environment instead: it walks both live
- * feeds plus `data/pretranslate.txt`, and writes any missing edition to
+ * three feeds plus `data/pretranslate.txt`, and writes any missing edition to
  * `data/translations`. `prebuild` then embeds the archive in the Worker.
  *
  *   npm run pretranslate

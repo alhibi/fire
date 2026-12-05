@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollMemory } from '@/lib/scroll';
 import { foldSearch } from '@/lib/search-text';
 import { arabicDate } from '@/lib/format';
-import { imageAt, imageSrcSet, readHref } from '@/lib/sources';
+import { SOURCES, imageAt, imageSrcSet, readHref } from '@/lib/sources';
 import type { FeedItem, SourceId } from '@/lib/types';
 import { Icon } from './Icons';
 import { ShelfHead } from './ShelfHead';
@@ -14,9 +14,10 @@ import { ShelfHead } from './ShelfHead';
 type Scope = 'all' | SourceId;
 
 const SCOPES: Array<{ id: Scope; label: string }> = [
-  { id: 'all', label: 'المصدران' },
+  { id: 'all', label: 'العوالم الثلاثة' },
   { id: 'psyche', label: 'Psyche' },
   { id: 'aeon', label: 'Aeon' },
+  { id: 'noema', label: 'Noema' },
 ];
 
 const normalise = foldSearch;
@@ -91,13 +92,13 @@ function Result({
         />
       ) : (
         <div className="shelf-item__thumb shelf-item__thumb--empty">
-          {item.source === 'psyche' ? 'PSYCHE' : 'AEON'}
+          {SOURCES[item.source].name}
         </div>
       )}
       <div className="shelf-item__body">
         <div className="shelf-item__top">
           <span className={`shelf-chip shelf-chip--${item.source}`}>
-            {item.source === 'psyche' ? 'Psyche' : 'Aeon'}
+            {SOURCES[item.source].name}
           </span>
           {item.section ? <span className="shelf-item__meta">{item.section}</span> : null}
           {fromArchive ? <span className="search-origin">من الأرشيف</span> : null}
@@ -378,7 +379,7 @@ export function SearchView({
   }, [termKey, query, scope]);
 
   const total = results.length + bodyResults.length;
-  const scopeLabel = scope === 'all' ? 'المصدرين' : scope === 'psyche' ? 'Psyche' : 'Aeon';
+  const scopeLabel = scope === 'all' ? 'العوالم الثلاثة' : SOURCES[scope].name;
 
   const status = (() => {
     if (!terms.length || scan.phase === 'idle') return null;
@@ -408,11 +409,11 @@ export function SearchView({
 
         <main className="shelf-main">
           <div className="shelf-intro">
-            <span className="shelf-kicker">SEARCH THE TWO WORLDS</span>
-            <h1 className="shelf-title">ابحث في Psyche و Aeon</h1>
+            <span className="shelf-kicker">SEARCH THE THREE WORLDS</span>
+            <h1 className="shelf-title">ابحث في Psyche و Aeon و Noema</h1>
             <p className="shelf-sub">
               البحث يبدأ في العناوين والملخصات وأسماء الكتّاب والتصنيفات، ويشمل أرشيف
-              المقالات القديمة للمصدرين، ثم يفتح متن كل مقال ليجد الجملة نفسها — لا نتائج
+              المقالات القديمة للعوالم الثلاثة، ثم يفتح متن كل مقال ليجد الجملة نفسها — لا نتائج
               من مواقع أخرى.
             </p>
           </div>
@@ -424,7 +425,7 @@ export function SearchView({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="كلمة في العنوان أو داخل النص…"
-              aria-label="ابحث في مقالات المصدرين"
+              aria-label="ابحث في مقالات العوالم الثلاثة"
               autoComplete="off"
             />
             {query ? (
@@ -454,7 +455,7 @@ export function SearchView({
                 ? `${total} نتيجة في ${scopeLabel}${scan.phase === 'scanning' ? ' حتى الآن' : ''}`
                 : `أحدث ${total} مادة في ${scopeLabel}`}
             </span>
-            <span className="search-marks">FIRE &amp; FROST ARCHIVE</span>
+            <span className="search-marks">FIRE, FROST &amp; EARTH ARCHIVE</span>
           </div>
 
           {status ? (
@@ -500,7 +501,7 @@ export function SearchView({
               </span>
               <h2 className="shelf-empty__title">لا توجد نتائج مطابقة</h2>
               <p className="shelf-empty__text">
-                جرّب كلمة أقصر، أو ابحث باسم الكاتب، أو وسّع النطاق إلى المصدرين. البحث يجري في
+                جرّب كلمة أقصر، أو ابحث باسم الكاتب، أو وسّع النطاق إلى العوالم الثلاثة. البحث يجري في
                 العناوين والملخصات ومتن المقالات.
               </p>
             </div>

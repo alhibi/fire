@@ -13,9 +13,10 @@ export default async function SearchPage({
 }) {
   const { q, scope } = await searchParams;
   const source = asSourceId(scope ?? null);
-  const [psyche, aeon, catalog] = await Promise.allSettled([
+  const [psyche, aeon, noema, catalog] = await Promise.allSettled([
     getFeed('psyche'),
     getFeed('aeon'),
+    getFeed('noema'),
     q ? searchCatalog(q, source, 160) : recentCatalog(source, 160),
   ]);
   const items: FeedItem[] = [];
@@ -28,6 +29,7 @@ export default async function SearchPage({
 
   if (psyche.status === 'fulfilled') psyche.value.items.forEach(add);
   if (aeon.status === 'fulfilled') aeon.value.items.forEach(add);
+  if (noema.status === 'fulfilled') noema.value.items.forEach(add);
   if (catalog.status === 'fulfilled') catalog.value.forEach(add);
 
   items.sort(
@@ -40,7 +42,7 @@ export default async function SearchPage({
       <SearchView
         items={items}
         initialQuery={q ?? ''}
-        initialScope={scope === 'psyche' || scope === 'aeon' ? scope : 'all'}
+        initialScope={source ?? 'all'}
       />
     </div>
   );

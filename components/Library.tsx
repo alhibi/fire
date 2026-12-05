@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { arabicDate, relativeArabic } from '@/lib/format';
-import { imageAt, imageSrcSet, readHref } from '@/lib/sources';
+import { SOURCES, imageAt, imageSrcSet, readHref } from '@/lib/sources';
 import {
   historyItems,
   library,
@@ -39,14 +39,14 @@ function ItemRow({ entry, tab }: { entry: LibraryEntry; tab: Tab }) {
         />
       ) : (
         <div className="shelf-item__thumb shelf-item__thumb--empty">
-          {entry.source === 'psyche' ? 'PSYCHE' : 'AEON'}
+          {SOURCES[entry.source].name}
         </div>
       )}
 
       <div className="shelf-item__body">
         <div className="shelf-item__top">
           <span className={`shelf-chip shelf-chip--${entry.source}`}>
-            {entry.source === 'psyche' ? 'Psyche' : 'Aeon'}
+            {SOURCES[entry.source].name}
           </span>
           {entry.section ? <span className="shelf-item__meta">{entry.section}</span> : null}
         </div>
@@ -116,7 +116,7 @@ export function Library({ initialTab }: { initialTab: Tab }) {
           title: 'المحفوظات',
           sub: 'المقالات التي اخترت الاحتفاظ بها. تبقى على جهازك، ويُحفظ النص الكامل عند فتحها للمرة الثانية.',
           empty: 'لم تحفظ أي مقال بعد.',
-          hint: 'افتح مقالاً في Psyche أو Aeon، ثم اضغط «حفظ» في شريط القراءة.',
+          hint: 'افتح مقالاً في Psyche أو Aeon أو Noema، ثم اضغط «حفظ» في شريط القراءة.',
         }
       : tab === 'queue'
         ? {
@@ -186,6 +186,10 @@ export function Library({ initialTab }: { initialTab: Tab }) {
                 <Link className="shelf-world-link shelf-world-link--aeo" href="/aeon">
                   <span className="dot" aria-hidden="true" />
                   <span>عالم الصقيع</span>
+                </Link>
+                <Link className="shelf-world-link shelf-world-link--noe" href="/noema">
+                  <span className="dot" aria-hidden="true" />
+                  <span>عالم التراب</span>
                 </Link>
               </div>
             </div>

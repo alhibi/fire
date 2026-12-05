@@ -8,8 +8,12 @@ export interface SourceConfig {
   tagline: string;
   blurb: string;
   origin: string;
+  /** Host shown to the reader, without the protocol. */
+  domain: string;
   feedUrl: string;
   sitemapUrl: string;
+  /** Sources whose archive is split across several sitemap files. */
+  sitemapUrls?: string[];
   /** The short editorial line shown on the gate. */
   prompt: string;
   /** Line shown in the reading room header. */
@@ -25,6 +29,7 @@ export const SOURCES: Record<SourceId, SourceConfig> = {
     tagline: 'النفس، الشعور، والتجربة الإنسانية',
     blurb: 'علم النفس والسلوك والعلاقات، مكتوباً من داخل التجربة الإنسانية.',
     origin: 'https://psyche.co',
+    domain: 'psyche.co',
     feedUrl: 'https://psyche.co/feed.rss',
     sitemapUrl: 'https://assets.psyche.co/sitemaps/psyche/main.xml',
     prompt: 'ما يعتمل في الداخل',
@@ -38,24 +43,54 @@ export const SOURCES: Record<SourceId, SourceConfig> = {
     tagline: 'الفلسفة، العلوم، والأسئلة الكبرى',
     blurb: 'مقالات طويلة في الفلسفة والعلوم والثقافة، تُقرأ على مهل.',
     origin: 'https://aeon.co',
+    domain: 'aeon.co',
     feedUrl: 'https://aeon.co/feed.rss',
     sitemapUrl: 'https://assets.aeon.co/sitemaps/aeon/main.xml',
     prompt: 'ما يتّسع أمام الفكر',
     room: 'غرفة باردة للقراءة',
   },
+  noema: {
+    id: 'noema',
+    name: 'NOEMA',
+    arabic: 'عالم التراب',
+    element: 'التراب',
+    tagline: 'التكنولوجيا، الفلسفة، ومستقبل الأرض',
+    blurb: 'مقالات طويلة تقرأ التحولات الكبرى من التقنية إلى المناخ والفكر، من موقعٍ يجعل الأرض مركز السؤال.',
+    origin: 'https://www.noemamag.com',
+    domain: 'noemamag.com',
+    feedUrl: 'https://www.noemamag.com/?feed=noemarss',
+    sitemapUrl: 'https://www.noemamag.com/wpm-article-sitemap.xml',
+    sitemapUrls: [
+      'https://www.noemamag.com/wpm-article-sitemap.xml',
+      'https://www.noemamag.com/wpm-article-sitemap2.xml',
+      'https://www.noemamag.com/wpm-article-sitemap3.xml',
+    ],
+    prompt: 'ما تنبت به الأرض من فكر',
+    room: 'غرفة ترابية للقراءة',
+  },
 };
 
-export const SOURCE_IDS: SourceId[] = ['psyche', 'aeon'];
+export const SOURCE_IDS: SourceId[] = ['psyche', 'aeon', 'noema'];
 
 export function asSourceId(value: string | undefined | null): SourceId | null {
-  return value === 'psyche' || value === 'aeon' ? value : null;
+  return SOURCE_IDS.includes(value as SourceId) ? (value as SourceId) : null;
 }
 
 export function sourceOfHost(host: string): SourceId | null {
   const h = host.toLowerCase().replace(/^www\./, '');
   if (h === 'psyche.co') return 'psyche';
   if (h === 'aeon.co') return 'aeon';
+  if (h === 'noemamag.com') return 'noema';
   return null;
+}
+
+/** The visual system each source inherits. */
+export type WorldMode = 'psy' | 'aeo' | 'noe';
+
+export function worldMode(source: SourceId): WorldMode {
+  if (source === 'psyche') return 'psy';
+  if (source === 'aeon') return 'aeo';
+  return 'noe';
 }
 
 export function isAllowedUrl(value: string): boolean {
@@ -134,7 +169,10 @@ export function prettySlug(slug: string): string {
 }
 
 /** The source's own section, read from the article path — never invented. */
-export function sectionOf(url: string): string {
+export function sectionOf(url: string, source?: SourceId): string {
+  // Noema publishes every essay at the site root. The slug is the title, not a
+  // section, so inventing one here would mislabel the whole archive.
+  if (source === 'noema') return '';
   try {
     const seg = new URL(url).pathname.split('/').filter(Boolean)[0] ?? '';
     return prettySlug(seg);
@@ -147,6 +185,9 @@ export function sectionOf(url: string): string {
 const ARTICLE_SECTIONS: Record<SourceId, Set<string>> = {
   psyche: new Set(['ideas', 'essays', 'guides', 'turning points', 'notes to self']),
   aeon: new Set(['essays', 'ideas', 'conversations']),
+  // Noema's article sitemaps contain only articles and its URLs have no
+  // section segment, so the sitemap itself is the eligibility boundary.
+  noema: new Set(),
 };
 
 export function articleSections(source: SourceId): string[] {
@@ -154,13 +195,15 @@ export function articleSections(source: SourceId): string[] {
 }
 
 export function isArticleSection(source: SourceId, section: string | undefined): boolean {
+  if (source === 'noema') return true;
   return Boolean(section && ARTICLE_SECTIONS[source].has(section.toLowerCase()));
 }
 
-export function kindOf(url: string): ItemKind {
+export function kindOf(url: string, source?: SourceId): ItemKind {
   try {
     const seg = new URL(url).pathname.split('/').filter(Boolean)[0] ?? '';
-    if (seg === 'videos') return 'video';
+    if (seg === 'videos' || seg === 'video') return 'video';
+    if (source === 'noema') return 'essay';
     if (seg === 'conversations') return 'conversation';
     if (seg === 'guides') return 'guide';
     if (seg === 'ideas') return 'idea';
@@ -176,10 +219,19 @@ export function upgradeImage(url: string | undefined, width = 1600): string | un
   if (!url) return undefined;
   try {
     const u = new URL(url);
-    if (!u.searchParams.has('width')) return url;
-    u.searchParams.set('width', String(width));
-    u.searchParams.set('quality', '82');
-    return u.toString();
+    if (u.searchParams.has('width')) {
+      u.searchParams.set('width', String(width));
+      u.searchParams.set('quality', '82');
+      return u.toString();
+    }
+    // Noema's imgix CDN uses `w`, not `width`.
+    if (u.searchParams.has('w')) {
+      u.searchParams.set('w', String(width));
+      u.searchParams.set('q', '82');
+      u.searchParams.set('auto', 'format');
+      return u.toString();
+    }
+    return url;
   } catch {
     return url;
   }
@@ -197,12 +249,21 @@ export function imageSrcSet(
   if (!url) return undefined;
   try {
     const base = new URL(url);
-    if (!base.searchParams.has('width')) return undefined;
+    const widthKey = base.searchParams.has('width')
+      ? 'width'
+      : base.searchParams.has('w')
+        ? 'w'
+        : null;
+    if (!widthKey) return undefined;
     return widths
       .map((width) => {
         const next = new URL(base);
-        next.searchParams.set('width', String(width));
-        next.searchParams.set('quality', String(quality));
+        next.searchParams.set(widthKey, String(width));
+        if (widthKey === 'width') next.searchParams.set('quality', String(quality));
+        else {
+          next.searchParams.set('q', String(quality));
+          next.searchParams.set('auto', 'format');
+        }
         return `${next.toString()} ${width}w`;
       })
       .join(', ');
@@ -215,10 +276,18 @@ export function imageAt(url: string | undefined, width: number): string | undefi
   if (!url) return undefined;
   try {
     const u = new URL(url);
-    if (!u.searchParams.has('width')) return url;
-    u.searchParams.set('width', String(width));
-    u.searchParams.set('quality', '78');
-    return u.toString();
+    if (u.searchParams.has('width')) {
+      u.searchParams.set('width', String(width));
+      u.searchParams.set('quality', '78');
+      return u.toString();
+    }
+    if (u.searchParams.has('w')) {
+      u.searchParams.set('w', String(width));
+      u.searchParams.set('q', '78');
+      u.searchParams.set('auto', 'format');
+      return u.toString();
+    }
+    return url;
   } catch {
     return url;
   }

@@ -3,7 +3,7 @@ import { SOURCE_IDS } from '../lib/sources';
 import { storedTranslation } from '../lib/translate';
 
 /**
- * Archive coverage report: every non-video essay in both live feeds, and
+ * Archive coverage report: every non-video essay in the three live feeds, and
  * whether the Arabic edition is already on disk.
  *
  *   npm run coverage
