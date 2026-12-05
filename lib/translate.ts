@@ -334,24 +334,66 @@ function piecesIn(root: any): TextPiece[] {
   return pieces;
 }
 
-async function requestGoogleBatch(input: string, markers: string[]): Promise<string[] | null> {
+/**
+ * Providers occasionally normalise punctuation: fullwidth `＠`, Arabic-Indic
+ * digits, or zero-width marks between characters. A marker that comes back in
+ * a different shape used to make the whole batch look untranslatable, leaving
+ * a block of English inside the Arabic edition. The marker is therefore
+ * recognised generously and mapped back to the node it belongs to.
+ */
+function normalizeMarkers(raw: string): string {
+  return raw
+    .replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
+    .replace(/[＠﹫]/g, '@')
+    .replace(/＿/g, '_')
+    .replace(/[０-９]/g, (digit) => String(digit.charCodeAt(0) - 0xff10))
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0));
+}
+
+/**
+ * One marker, allowing the provider to insert spaces (or narrow no-break
+ * spaces) between any of its characters.
+ */
+const MARKER = /@(?:\s*@)*\s*F\s*F\s*(\d+)\s*_\s*(\d+)\s*@(?:\s*@)*/gi;
+
+/** Split one provider response back into the pieces of a single batch. */
+export function partsFromMarked(raw: string, group: number, count: number): string[] | null {
+  const normalized = normalizeMarkers(raw);
+  const marks: Array<{ index: number; start: number; end: number }> = [];
+
+  for (const match of normalized.matchAll(MARKER)) {
+    if (Number(match[1]) !== group) continue;
+    const start = match.index ?? 0;
+    marks.push({ index: Number(match[2]), start, end: start + match[0].length });
+  }
+
+  if (marks.length < count) return null;
+  marks.sort((a, b) => a.start - b.start);
+
+  const parts = new Array<string | undefined>(count);
+  for (let position = 0; position < marks.length; position += 1) {
+    const mark = marks[position];
+    if (mark.index >= count) continue;
+    const next = marks[position + 1];
+    parts[mark.index] = normalized
+      .slice(mark.end, next ? next.start : normalized.length)
+      .trim();
+  }
+
+  return parts.every((part) => typeof part === 'string') ? (parts as string[]) : null;
+}
+
+async function requestGoogleBatch(
+  input: string,
+  group: number,
+  count: number,
+): Promise<string[] | null> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const raw = await requestGoogle(input);
-      const parts: string[] = [];
-      let cursor = 0;
-      for (let index = 0; index < markers.length; index += 1) {
-        const from = raw.indexOf(markers[index], cursor);
-        if (from < 0) return null;
-        const to =
-          index + 1 < markers.length
-            ? raw.indexOf(markers[index + 1], from + markers[index].length)
-            : raw.length;
-        if (to < 0) return null;
-        parts.push(raw.slice(from + markers[index].length, to).trim());
-        cursor = to;
-      }
-      return parts;
+      const parts = partsFromMarked(raw, group, count);
+      if (parts) return parts;
     } catch {
       /* one retry, then this batch stays in the source language */
     }
@@ -384,7 +426,7 @@ async function translatePiecesBatched(pieces: TextPiece[]): Promise<number> {
 
     const markers = batch.map((_, index) => `@@FF${group}_${index}@@`);
     const input = batch.map((piece, index) => `${markers[index]}${piece.text}`).join('\n');
-    const parts = await requestGoogleBatch(input, markers);
+    const parts = await requestGoogleBatch(input, group, batch.length);
     group += 1;
     if (!parts) continue;
 
@@ -394,6 +436,27 @@ async function translatePiecesBatched(pieces: TextPiece[]): Promise<number> {
       piece.node.textContent = `${piece.leading}${value}${piece.trailing}`;
       translated += 1;
     });
+  }
+
+  // A batch can be refused or come back without recognisable markers. Those
+  // paragraphs would otherwise sit in English inside the Arabic essay, so a
+  // small bounded number is retried one by one. The cap matters: Workers have
+  // a subrequest budget, and a whole essay must stay within it.
+  const leftover = pieces.filter(
+    (piece) => !/[\u0600-\u06FF]/.test(String(piece.node.textContent ?? '')),
+  );
+  let retries = 0;
+  for (const piece of leftover) {
+    if (retries >= 8) break;
+    retries += 1;
+    try {
+      const single = await requestGoogle(piece.text);
+      if (!/[\u0600-\u06FF]/.test(single)) continue;
+      piece.node.textContent = `${piece.leading}${single.trim()}${piece.trailing}`;
+      translated += 1;
+    } catch {
+      /* leave this paragraph as it is rather than fail the edition */
+    }
   }
 
   return translated;

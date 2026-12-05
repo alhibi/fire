@@ -51,6 +51,17 @@ export const DEFAULT_PREFS: ReadingPrefs = {
 
 const EMPTY: LibraryState = { entries: {}, prefs: DEFAULT_PREFS, ready: false };
 
+/** A seed with `undefined` fields must not erase what the library already knows. */
+function withoutGaps(seed: LibrarySeed): Partial<LibrarySeed> {
+  const out: Partial<LibrarySeed> = {};
+  for (const [key, value] of Object.entries(seed)) {
+    if (value !== undefined && value !== null && value !== '') {
+      (out as Record<string, unknown>)[key] = value;
+    }
+  }
+  return out;
+}
+
 let state: LibraryState = EMPTY;
 const listeners = new Set<() => void>();
 let loaded = false;
@@ -173,7 +184,7 @@ export const library = {
     load();
     const existing = state.entries[seed.id];
     const saved = Boolean(existing?.savedAt);
-    const nextEntry: LibraryEntry = { ...(existing ?? {}), ...seed };
+    const nextEntry: LibraryEntry = { ...(existing ?? {}), ...withoutGaps(seed) };
     if (saved) delete nextEntry.savedAt;
     else nextEntry.savedAt = Date.now();
     const entries = { ...state.entries, [seed.id]: nextEntry };
@@ -185,7 +196,7 @@ export const library = {
     load();
     const existing = state.entries[seed.id];
     const queued = Boolean(existing?.queuedAt);
-    const nextEntry: LibraryEntry = { ...(existing ?? {}), ...seed };
+    const nextEntry: LibraryEntry = { ...(existing ?? {}), ...withoutGaps(seed) };
     if (queued) delete nextEntry.queuedAt;
     else nextEntry.queuedAt = Date.now();
     const entries = { ...state.entries, [seed.id]: nextEntry };
@@ -193,14 +204,20 @@ export const library = {
     return !queued;
   },
 
+  /**
+   * Record a visit. `readAt` is the *last* time the essay was opened, which is
+   * what the history tab prints and sorts by; the furthest progress and the
+   * saved scroll offset survive because they are separate fields.
+   */
   remember(seed: LibrarySeed) {
     load();
     const existing = state.entries[seed.id];
     const entry: LibraryEntry = {
       ...(existing ?? {}),
-      ...seed,
-      readAt: existing?.readAt ?? Date.now(),
+      ...withoutGaps(seed),
+      readAt: Date.now(),
       progress: existing?.progress ?? 0,
+      scroll: existing?.scroll,
     };
     commit({ ...state, entries: { ...state.entries, [seed.id]: entry } });
   },
@@ -223,6 +240,29 @@ export const library = {
     load();
     const entries = { ...state.entries };
     delete entries[id];
+    commit({ ...state, entries });
+  },
+
+  /**
+   * Forget that an essay was read, without throwing away the fact that it was
+   * saved or queued. Deleting the wrong thing from the history tab used to
+   * remove the bookmark as well.
+   */
+  forgetHistory(id: string) {
+    load();
+    const existing = state.entries[id];
+    if (!existing) return;
+    const entries = { ...state.entries };
+    if (!existing.savedAt && !existing.queuedAt) {
+      delete entries[id];
+    } else {
+      entries[id] = {
+        ...existing,
+        readAt: undefined,
+        progress: undefined,
+        scroll: undefined,
+      };
+    }
     commit({ ...state, entries });
   },
 

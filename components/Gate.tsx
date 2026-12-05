@@ -47,6 +47,11 @@ export function Gate({
   const cross = useWorldTransition();
 
   const enter = (source: SourceId) => (event: MouseEvent<HTMLAnchorElement>) => {
+    // Middle-click, Cmd/Ctrl-click and "open in new tab" belong to the
+    // browser. Intercepting them made the gate the one place a reader could
+    // not open a world in a second tab.
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     cross(source, `/${source}`);
   };

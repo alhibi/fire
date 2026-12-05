@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { MouseEvent } from 'react';
 import { SOURCES, SOURCE_IDS, worldMode } from '@/lib/sources';
 import type { SourceId } from '@/lib/types';
 import { useWorldTransition } from './WorldTransition';
@@ -10,6 +11,13 @@ export function WorldNav({ source }: { source: SourceId }) {
   const others = SOURCE_IDS.filter((id) => id !== source);
   const config = SOURCES[source];
   const mode = worldMode(source);
+
+  const enter = (target: SourceId) => (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    cross(target, `/${target}`);
+  };
 
   return (
     <nav className={`nav nav--${mode}`} aria-label="التنقل الرئيسي">
@@ -23,6 +31,9 @@ export function WorldNav({ source }: { source: SourceId }) {
         <Link className="nav__link nav__link--home" href={`/${source}`}>
           الاستكشاف
         </Link>
+        <Link className="nav__link" href="/">
+          البوابة
+        </Link>
         <Link className="nav__link" href="/search" data-optional="1">
           البحث
         </Link>
@@ -30,17 +41,17 @@ export function WorldNav({ source }: { source: SourceId }) {
           المكتبة
         </Link>
         {others.map((other) => (
-          <button
+          <Link
             key={other}
-            type="button"
+            href={`/${other}`}
             className={`nav__switch nav__switch--${other}`}
-            onClick={() => cross(other, `/${other}`)}
+            onClick={enter(other)}
             aria-label={`الانتقال إلى ${SOURCES[other].name} — ${SOURCES[other].arabic}`}
           >
             <span className="nav__glyph" aria-hidden="true" />
             <span className="nav__switch-prefix">إلى </span>
             {SOURCES[other].name}
-          </button>
+          </Link>
         ))}
       </div>
     </nav>

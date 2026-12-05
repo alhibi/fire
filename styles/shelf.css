@@ -155,11 +155,42 @@
   max-width: 58ch;
 }
 
-.shelf-tabs {
+.shelf-tools {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 16px;
   border-block-end: 1px solid rgba(255, 255, 255, 0.1);
   margin-block-end: 8px;
+}
+
+.shelf-clear {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  color: rgba(233, 229, 223, 0.66);
+  transition: color 0.25s var(--ease-out), border-color 0.25s var(--ease-out);
+}
+
+.shelf-clear:hover {
+  color: #fdf6ee;
+  border-color: rgba(226, 87, 43, 0.55);
+}
+
+.shelf-clear:focus-visible {
+  outline: 2px solid #f39563;
+  outline-offset: 2px;
+}
+
+.shelf-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+  border-block-end: 0;
+  margin-block-end: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }

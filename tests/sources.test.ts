@@ -60,6 +60,8 @@ test('sectionOf and kindOf read the first path segment', () => {
 test('only article sections are archived from sitemaps', () => {
   assert.equal(isArticleSection('psyche', 'Ideas'), true);
   assert.equal(isArticleSection('psyche', 'Notes to Self'), true);
+  assert.equal(isArticleSection('psyche', 'Life Stories'), true);
+  assert.equal(isArticleSection('psyche', 'Portraits'), true);
   assert.equal(isArticleSection('psyche', 'Understand'), false);
   assert.equal(isArticleSection('aeon', 'Essays'), true);
   assert.equal(isArticleSection('aeon', 'Culture'), false);

@@ -183,7 +183,18 @@ export function sectionOf(url: string, source?: SourceId): string {
 
 /** Sitemap entries are only articles for these first path segments. */
 const ARTICLE_SECTIONS: Record<SourceId, Set<string>> = {
-  psyche: new Set(['ideas', 'essays', 'guides', 'turning points', 'notes to self']),
+  // Psyche also publishes essays as "Life Stories" and profiles as
+  // "Portraits"; leaving them out made "the complete archive" skip a whole
+  // section of the magazine.
+  psyche: new Set([
+    'ideas',
+    'essays',
+    'guides',
+    'turning points',
+    'notes to self',
+    'life stories',
+    'portraits',
+  ]),
   aeon: new Set(['essays', 'ideas', 'conversations']),
   // Noema's article sitemaps contain only articles and its URLs have no
   // section segment, so the sitemap itself is the eligibility boundary.

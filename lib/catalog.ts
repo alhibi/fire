@@ -14,6 +14,14 @@ import type { Article, FeedItem, ItemKind, SourceId } from './types';
  * indexed in FTS5 next to the metadata, so search reaches the archived prose.
  */
 
+/**
+ * Video pages carry a blurb, not an essay, and the reader refuses to present
+ * them as articles. Leaving them in the archive and its search results only
+ * produced dead ends, so browse, search and both counts skip them. Video rows
+ * are still stored and still enriched — they just never surface as reading.
+ */
+const ARTICLE_ONLY = "kind != 'video'";
+
 const COLUMNS = `id, source, url, title, author, published_at, excerpt, image,
   image_alt, section, kind, minutes, content, enriched, translated, first_seen, last_seen`;
 
@@ -351,6 +359,17 @@ async function upsert(
 
 const SEED_WINDOW = 6 * 60 * 60 * 1000;
 
+/**
+ * How long a completed sitemap crawl is trusted.
+ *
+ * A one-shot seed only ever sees the archive as it looked on the site's first
+ * day. Essays that were published before the site existed but left the twenty
+ * item feed before a reader saw them would then never enter the catalog. Each
+ * publisher is therefore re-crawled weekly; the write path is insert-only, so a
+ * re-crawl costs a handful of reads and writes only genuinely new rows.
+ */
+const SEED_TTL = 7 * 24 * 60 * 60 * 1000;
+
 function seedKey(source: SourceId, kind: 'claimed_at' | 'done'): string {
   return `catalog_seed_${kind}:${source}`;
 }
@@ -390,7 +409,12 @@ export async function claimCatalogSeed(
   }
 }
 
-/** True once a publisher's whole sitemap has been discovered and stored. */
+/**
+ * True while a recent sitemap crawl for this publisher is still trusted.
+ *
+ * Older deployments stored `1` as a permanent marker. It no longer counts as a
+ * timestamp, so those catalogs are re-crawled once and then carry a real date.
+ */
 export async function catalogSeedDone(source: SourceId): Promise<boolean> {
   const db = await getD1();
   if (!db || !(await ensureSchema(db))) return false;
@@ -400,7 +424,10 @@ export async function catalogSeedDone(source: SourceId): Promise<boolean> {
       .prepare('SELECT value FROM catalog_meta WHERE key = ?')
       .bind(seedKey(source, 'done'))
       .first<{ value?: string }>();
-    return row?.value === '1';
+    const at = Number(row?.value ?? 0);
+    // Anything below this bound cannot be a millisecond timestamp (1973).
+    if (!Number.isFinite(at) || at < 100_000_000_000) return false;
+    return Date.now() - at < SEED_TTL;
   } catch {
     return false;
   }
@@ -415,7 +442,7 @@ export async function markCatalogSeedDone(source: SourceId): Promise<boolean> {
       .prepare(
         'INSERT INTO catalog_meta (key, value) VALUES (?, ?)\n         ON CONFLICT(key) DO UPDATE SET value = excluded.value',
       )
-      .bind(seedKey(source, 'done'), '1')
+      .bind(seedKey(source, 'done'), String(Date.now()))
       .run();
     return true;
   } catch {
@@ -460,7 +487,7 @@ export async function countCatalogSource(source: SourceId): Promise<number> {
   try {
     if (!(await ensureSchema(db))) return 0;
     const row = await db
-      .prepare('SELECT COUNT(*) AS total FROM articles WHERE source = ?')
+      .prepare(`SELECT COUNT(*) AS total FROM articles WHERE source = ? AND ${ARTICLE_ONLY}`)
       .bind(source)
       .first<{ total: number }>();
     return Number(row?.total ?? 0);
@@ -486,7 +513,7 @@ export async function rememberTranslatedItems(items: FeedItem[]): Promise<boolea
  */
 export async function insertCatalogItems(
   items: FeedItem[],
-  options: { strict?: boolean } = {},
+  options: { strict?: boolean; source?: SourceId } = {},
 ): Promise<number> {
   if (!items.length) return 0;
   const db = await getD1();
@@ -498,7 +525,12 @@ export async function insertCatalogItems(
   try {
     // A full sitemap re-sync is mostly old IDs. Filtering here avoids thousands
     // of no-op writes on every run, which matters against D1's daily row budget.
-    const result = await db.prepare('SELECT id FROM articles').all<{ id: string }>();
+    // The source filter keeps a weekly re-crawl from reading every other
+    // publisher's rows just to discard them.
+    const statement = options.source
+      ? db.prepare('SELECT id FROM articles WHERE source = ?').bind(options.source)
+      : db.prepare('SELECT id FROM articles');
+    const result = await statement.all<{ id: string }>();
     const known = new Set((result.results ?? []).map((row) => row.id));
     const fresh = items.filter((item) => !known.has(item.id));
     if (!fresh.length) return 0;
@@ -644,8 +676,8 @@ async function searchFts(
   const match = ftsMatch(terms);
   if (!match) return [];
 
-  const where = ['articles_fts MATCH ?'];
-  const bindings: unknown[] = [match];
+  const where = ['articles_fts MATCH ?', 'a.kind != ?'];
+  const bindings: unknown[] = [match, 'video'];
   if (source) {
     where.push('a.source = ?');
     bindings.push(source);
@@ -670,7 +702,7 @@ async function searchLike(
   limit: number,
   offset: number,
 ): Promise<FeedItem[]> {
-  const where: string[] = [];
+  const where: string[] = [ARTICLE_ONLY];
   const bindings: unknown[] = [];
   if (source) {
     where.push('source = ?');
@@ -716,7 +748,9 @@ export async function recentCatalog(
   limit = 120,
   offset = 0,
 ): Promise<FeedItem[]> {
-  const where = source ? 'WHERE source = ?' : '';
+  const where = source
+    ? `WHERE source = ? AND ${ARTICLE_ONLY}`
+    : `WHERE ${ARTICLE_ONLY}`;
   const bindings: unknown[] = source ? [source] : [];
   bindings.push(Math.max(1, Math.min(limit, 300)));
   bindings.push(Math.max(0, Math.min(offset, 50_000)));
@@ -735,7 +769,7 @@ export async function countCatalog(): Promise<number> {
   try {
     if (!(await ensureSchema(db))) return 0;
     const row = await db
-      .prepare('SELECT COUNT(*) AS total FROM articles')
+      .prepare(`SELECT COUNT(*) AS total FROM articles WHERE ${ARTICLE_ONLY}`)
       .first<{ total: number }>();
     return Number(row?.total ?? 0);
   } catch {

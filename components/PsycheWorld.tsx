@@ -212,10 +212,12 @@ export function PsycheWorld({
   initial,
   archive,
   archiveTotal,
+  archiveEnabled,
 }: {
   initial: FeedSnapshot | null;
   archive: FeedItem[];
   archiveTotal: number;
+  archiveEnabled: boolean;
 }) {
   const { snapshot, busy, error, refresh } = useWorldFeed('psyche', initial);
   const items = snapshot?.items ?? [];
@@ -253,9 +255,13 @@ export function PsycheWorld({
               <div className="psy-mast__note">
                 <span>
                   <strong>{archiveTotal || items.length}</strong>{' '}
-                  {archiveTotal ? 'مادة في الفهرس الكامل' : 'مادة في هذه الجلسة'}
+                  {archiveTotal
+                    ? 'مادة في الفهرس الكامل'
+                    : archiveEnabled
+                      ? 'مادة في الفهرس حتى الآن'
+                      : 'مادة في هذه الجلسة'}
                 </span>
-                {archiveTotal > 0 ? (
+                {archiveEnabled ? (
                   <a className="arc-jump" href="#archive">
                     الفهرس الكامل
                   </a>
@@ -336,8 +342,8 @@ export function PsycheWorld({
           </div>
         )}
 
-        {archiveTotal > 0 ? (
-          <WorldArchive source="psyche" initial={archive} total={archiveTotal} />
+        {archiveEnabled ? (
+          <WorldArchive source="psyche" initial={archive} total={archiveTotal} enabled />
         ) : null}
 
         <div className="container">

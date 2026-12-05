@@ -155,10 +155,12 @@ export function NoemaWorld({
   initial,
   archive,
   archiveTotal,
+  archiveEnabled,
 }: {
   initial: FeedSnapshot | null;
   archive: FeedItem[];
   archiveTotal: number;
+  archiveEnabled: boolean;
 }) {
   const { snapshot, busy, error, refresh } = useWorldFeed('noema', initial);
   const items = snapshot?.items ?? [];
@@ -195,9 +197,13 @@ export function NoemaWorld({
               <div className="noe-mast__note">
                 <span>
                   <strong>{archiveTotal || items.length}</strong>{' '}
-                  {archiveTotal ? 'مادة في الفهرس الكامل' : 'مادة في هذه الجلسة'}
+                  {archiveTotal
+                    ? 'مادة في الفهرس الكامل'
+                    : archiveEnabled
+                      ? 'مادة في الفهرس حتى الآن'
+                      : 'مادة في هذه الجلسة'}
                 </span>
-                {archiveTotal > 0 ? (
+                {archiveEnabled ? (
                   <a className="arc-jump" href="#archive">
                     الفهرس الكامل
                   </a>
@@ -282,8 +288,8 @@ export function NoemaWorld({
           </div>
         )}
 
-        {archiveTotal > 0 ? (
-          <WorldArchive source="noema" initial={archive} total={archiveTotal} />
+        {archiveEnabled ? (
+          <WorldArchive source="noema" initial={archive} total={archiveTotal} enabled />
         ) : null}
 
         <div className="container">

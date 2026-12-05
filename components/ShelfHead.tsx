@@ -26,6 +26,9 @@ export function ShelfHead() {
         <Link href="/search" className="shelf-world-link">
           بحث
         </Link>
+        <Link href="/library" className="shelf-world-link">
+          المكتبة
+        </Link>
       </div>
     </header>
   );
