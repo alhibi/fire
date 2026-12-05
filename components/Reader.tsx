@@ -32,6 +32,167 @@ function seedOf(source: SourceId, meta: ArticleMeta, minutes?: number): LibraryS
   };
 }
 
+/**
+ * The three worlds dress the same header differently: Psyche runs the hero as a
+ * full-width banner above the title, Noema and Aeon inset it under the byline.
+ * Everything else — kicker, Arabic-then-English title, byline, date, edition
+ * note and the offline note — is identical, so it lives here once. Three
+ * copies had already drifted apart (Aeon silently lost the offline note).
+ */
+const HEAD_SKINS: Record<
+  SourceId,
+  {
+    head: string;
+    inner: string;
+    label: string;
+    section: string;
+    figure: string;
+    hero: 'banner' | 'inset';
+  }
+> = {
+  psyche: {
+    head: 'rdr-head--psy',
+    inner: '',
+    label: 'PSYCHE',
+    section: 'Psyche',
+    figure: '',
+    hero: 'banner',
+  },
+  noema: {
+    head: 'rdr-head--noe',
+    inner: 'rdr-head__inner--noe',
+    label: 'NOEMA',
+    section: 'Noema',
+    figure: 'rdr-figure-inset--noe',
+    hero: 'inset',
+  },
+  aeon: {
+    head: 'rdr-head--aeo',
+    inner: 'rdr-head__inner--aeo',
+    label: 'AEON',
+    section: 'Aeon',
+    figure: '',
+    hero: 'inset',
+  },
+};
+
+function ReaderHead({
+  source,
+  shown,
+  minutes,
+  active,
+  fromDevice,
+}: {
+  source: SourceId;
+  shown: ArticleMeta;
+  minutes?: number;
+  active: Translation | null;
+  fromDevice: boolean;
+}) {
+  const skin = HEAD_SKINS[source];
+  const domain = SOURCES[source].domain;
+  const image = shown.heroImage ? (
+    <img
+      src={shown.heroImage}
+      srcSet={imageSrcSet(shown.heroImage, [720, 1080, 1440, 1800])}
+      sizes="100vw"
+      alt={shown.imageAlt ?? ''}
+      loading="eager"
+      fetchPriority="high"
+      decoding="async"
+    />
+  ) : null;
+
+  const kicker = (
+    <div className="rdr-kicker">
+      <span>{shown.section ?? skin.section}</span>
+      <span className="dot" aria-hidden="true" />
+      <span>{skin.label}</span>
+      {minutes ? (
+        <>
+          <span className="dot" aria-hidden="true" />
+          <span>{minutesLabel(minutes)}</span>
+        </>
+      ) : null}
+    </div>
+  );
+
+  const title = active ? (
+    <>
+      <h1 className="rdr-title rdr-title--ar" dir="rtl" lang="ar">
+        {active.title}
+      </h1>
+      {active.dek ? (
+        <p className="rdr-dek rdr-dek--ar" dir="rtl" lang="ar">
+          {active.dek}
+        </p>
+      ) : null}
+      <p className="rdr-orig" dir="ltr" lang="en">
+        {shown.title}
+      </p>
+    </>
+  ) : (
+    <>
+      <h1 className="rdr-title" dir="ltr" lang="en">
+        {shown.title}
+      </h1>
+      {shown.dek ? (
+        <p className="rdr-dek" dir="ltr" lang="en">
+          {shown.dek}
+        </p>
+      ) : null}
+    </>
+  );
+
+  const meta = (
+    <div className="rdr-meta">
+      {shown.author ? <strong>{shown.author}</strong> : null}
+      {shown.author && shown.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
+      {shown.publishedAt ? <span>{arabicDate(shown.publishedAt)}</span> : null}
+      <span className="sep" aria-hidden="true" />
+      <span>{active ? 'النسخة العربية · ترجمة آلية' : `النص الكامل من ${domain}`}</span>
+      {fromDevice ? (
+        <>
+          <span className="sep" aria-hidden="true" />
+          <span>نسخة محفوظة على جهازك</span>
+        </>
+      ) : null}
+    </div>
+  );
+
+  if (skin.hero === 'banner') {
+    return (
+      <header className={`rdr-head ${skin.head}`}>
+        {image ? <div className="rdr-head__media">{image}</div> : null}
+        <div className="rdr-head__inner">
+          {kicker}
+          {title}
+          {meta}
+        </div>
+      </header>
+    );
+  }
+
+  return (
+    <header className={`rdr-head ${skin.head}`}>
+      <div className={['rdr-head__inner', skin.inner].filter(Boolean).join(' ')}>
+        {kicker}
+        {title}
+        {meta}
+        {image ? (
+          <figure className={['rdr-figure-inset', skin.figure].filter(Boolean).join(' ')}>
+            {image}
+            <figcaption>
+              <span dir="ltr">{shown.imageAlt ?? shown.title}</span>
+              <span>{shown.section ?? skin.section}</span>
+            </figcaption>
+          </figure>
+        ) : null}
+      </div>
+    </header>
+  );
+}
+
 export function Reader({
   source,
   meta,
@@ -517,219 +678,13 @@ export function Reader({
         </div>
       </div>
 
-      {source === 'psyche' ? (
-        <header className="rdr-head rdr-head--psy">
-          {shown.heroImage ? (
-            <div className="rdr-head__media">
-              <img
-                src={shown.heroImage}
-                srcSet={imageSrcSet(shown.heroImage, [720, 1080, 1440, 1800])}
-                sizes="100vw"
-                alt={shown.imageAlt ?? ''}
-                loading="eager"
-                fetchPriority="high"
-                decoding="async"
-              />
-            </div>
-          ) : null}
-          <div className="rdr-head__inner">
-            <div className="rdr-kicker">
-              <span>{shown.section ?? 'Psyche'}</span>
-              <span className="dot" aria-hidden="true" />
-              <span>PSYCHE</span>
-              {data ? (
-                <>
-                  <span className="dot" aria-hidden="true" />
-                  <span>{minutesLabel(data.minutes)}</span>
-                </>
-              ) : null}
-            </div>
-            {active ? (
-              <>
-                <h1 className="rdr-title rdr-title--ar" dir="rtl" lang="ar">
-                  {active.title}
-                </h1>
-                {active.dek ? (
-                  <p className="rdr-dek rdr-dek--ar" dir="rtl" lang="ar">
-                    {active.dek}
-                  </p>
-                ) : null}
-                <p className="rdr-orig" dir="ltr" lang="en">
-                  {shown.title}
-                </p>
-              </>
-            ) : (
-              <>
-                <h1 className="rdr-title" dir="ltr" lang="en">
-                  {shown.title}
-                </h1>
-                {shown.dek ? (
-                  <p className="rdr-dek" dir="ltr" lang="en">
-                    {shown.dek}
-                  </p>
-                ) : null}
-              </>
-            )}
-            <div className="rdr-meta">
-              {shown.author ? <strong>{shown.author}</strong> : null}
-              {shown.author && shown.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
-              {shown.publishedAt ? <span>{arabicDate(shown.publishedAt)}</span> : null}
-              <span className="sep" aria-hidden="true" />
-              <span>
-                {active ? 'النسخة العربية · ترجمة آلية' : `النص الكامل من ${sourceConfig.domain}`}
-              </span>
-              {fromDevice ? (
-                <>
-                  <span className="sep" aria-hidden="true" />
-                  <span>نسخة محفوظة على جهازك</span>
-                </>
-              ) : null}
-            </div>
-          </div>
-        </header>
-      ) : source === 'noema' ? (
-        <header className="rdr-head rdr-head--noe">
-          <div className="rdr-head__inner rdr-head__inner--noe">
-            <div className="rdr-kicker">
-              <span>{shown.section ?? 'Noema'}</span>
-              <span className="dot" aria-hidden="true" />
-              <span>NOEMA</span>
-              {data ? (
-                <>
-                  <span className="dot" aria-hidden="true" />
-                  <span>{minutesLabel(data.minutes)}</span>
-                </>
-              ) : null}
-            </div>
-            {active ? (
-              <>
-                <h1 className="rdr-title rdr-title--ar" dir="rtl" lang="ar">
-                  {active.title}
-                </h1>
-                {active.dek ? (
-                  <p className="rdr-dek rdr-dek--ar" dir="rtl" lang="ar">
-                    {active.dek}
-                  </p>
-                ) : null}
-                <p className="rdr-orig" dir="ltr" lang="en">
-                  {shown.title}
-                </p>
-              </>
-            ) : (
-              <>
-                <h1 className="rdr-title" dir="ltr" lang="en">
-                  {shown.title}
-                </h1>
-                {shown.dek ? (
-                  <p className="rdr-dek" dir="ltr" lang="en">
-                    {shown.dek}
-                  </p>
-                ) : null}
-              </>
-            )}
-            <div className="rdr-meta">
-              {shown.author ? <strong>{shown.author}</strong> : null}
-              {shown.author && shown.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
-              {shown.publishedAt ? <span>{arabicDate(shown.publishedAt)}</span> : null}
-              <span className="sep" aria-hidden="true" />
-              <span>
-                {active ? 'النسخة العربية · ترجمة آلية' : `النص الكامل من ${sourceConfig.domain}`}
-              </span>
-              {fromDevice ? (
-                <>
-                  <span className="sep" aria-hidden="true" />
-                  <span>نسخة محفوظة على جهازك</span>
-                </>
-              ) : null}
-            </div>
-            {shown.heroImage ? (
-              <figure className="rdr-figure-inset rdr-figure-inset--noe">
-                <img
-                  src={shown.heroImage}
-                  srcSet={imageSrcSet(shown.heroImage, [720, 1080, 1440, 1800])}
-                  sizes="100vw"
-                  alt={shown.imageAlt ?? ''}
-                  loading="eager"
-                  fetchPriority="high"
-                  decoding="async"
-                />
-                <figcaption>
-                  <span dir="ltr">{shown.imageAlt ?? shown.title}</span>
-                  <span>{shown.section ?? 'Noema'}</span>
-                </figcaption>
-              </figure>
-            ) : null}
-          </div>
-        </header>
-      ) : (
-        <header className="rdr-head rdr-head--aeo">
-          <div className="rdr-head__inner rdr-head__inner--aeo">
-            <div className="rdr-kicker">
-              <span>{shown.section ?? 'Aeon'}</span>
-              <span className="dot" aria-hidden="true" />
-              <span>AEON</span>
-              {data ? (
-                <>
-                  <span className="dot" aria-hidden="true" />
-                  <span>{minutesLabel(data.minutes)}</span>
-                </>
-              ) : null}
-            </div>
-            {active ? (
-              <>
-                <h1 className="rdr-title rdr-title--ar" dir="rtl" lang="ar">
-                  {active.title}
-                </h1>
-                {active.dek ? (
-                  <p className="rdr-dek rdr-dek--ar" dir="rtl" lang="ar">
-                    {active.dek}
-                  </p>
-                ) : null}
-                <p className="rdr-orig" dir="ltr" lang="en">
-                  {shown.title}
-                </p>
-              </>
-            ) : (
-              <>
-                <h1 className="rdr-title" dir="ltr" lang="en">
-                  {shown.title}
-                </h1>
-                {shown.dek ? (
-                  <p className="rdr-dek" dir="ltr" lang="en">
-                    {shown.dek}
-                  </p>
-                ) : null}
-              </>
-            )}
-            <div className="rdr-meta">
-              {shown.author ? <strong>{shown.author}</strong> : null}
-              {shown.author && shown.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
-              {shown.publishedAt ? <span>{arabicDate(shown.publishedAt)}</span> : null}
-              <span className="sep" aria-hidden="true" />
-              <span>
-                {active ? 'النسخة العربية · ترجمة آلية' : `النص الكامل من ${sourceConfig.domain}`}
-              </span>
-            </div>
-            {shown.heroImage ? (
-              <figure className="rdr-figure-inset">
-                <img
-                src={shown.heroImage}
-                srcSet={imageSrcSet(shown.heroImage, [720, 1080, 1440, 1800])}
-                sizes="100vw"
-                alt={shown.imageAlt ?? ''}
-                loading="eager"
-                fetchPriority="high"
-                decoding="async"
-              />
-                <figcaption>
-                  <span dir="ltr">{shown.imageAlt ?? shown.title}</span>
-                  <span>{shown.section ?? 'Aeon'}</span>
-                </figcaption>
-              </figure>
-            ) : null}
-          </div>
-        </header>
-      )}
+      <ReaderHead
+        source={source}
+        shown={shown}
+        minutes={data?.minutes}
+        active={active}
+        fromDevice={fromDevice}
+      />
 
       <main className="rdr-main">
         {state === 'ready' && data ? (
