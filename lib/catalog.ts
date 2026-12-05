@@ -639,6 +639,7 @@ async function searchFts(
   terms: string[],
   source: SourceId | null,
   limit: number,
+  offset: number,
 ): Promise<FeedItem[]> {
   const match = ftsMatch(terms);
   if (!match) return [];
@@ -650,6 +651,7 @@ async function searchFts(
     bindings.push(source);
   }
   bindings.push(Math.max(1, Math.min(limit, 200)));
+  bindings.push(Math.max(0, Math.min(offset, 50_000)));
 
   return query(
     `SELECT ${COLUMNS_A}
@@ -657,7 +659,7 @@ async function searchFts(
      JOIN articles a ON a.rowid = articles_fts.rowid
      WHERE ${where.join(' AND ')}
      ORDER BY bm25(articles_fts), (a.published_at IS NULL) ASC, a.published_at DESC
-     LIMIT ?`,
+     LIMIT ? OFFSET ?`,
     bindings,
   );
 }
@@ -666,6 +668,7 @@ async function searchLike(
   terms: string[],
   source: SourceId | null,
   limit: number,
+  offset: number,
 ): Promise<FeedItem[]> {
   const where: string[] = [];
   const bindings: unknown[] = [];
@@ -681,12 +684,13 @@ async function searchLike(
     bindings.push(pattern, pattern);
   }
   bindings.push(Math.max(1, Math.min(limit, 200)));
+  bindings.push(Math.max(0, Math.min(offset, 50_000)));
 
   return query(
     `SELECT ${COLUMNS} FROM articles
      WHERE ${where.join(' AND ')}
-     ORDER BY (published_at IS NULL) ASC, published_at DESC, last_seen DESC
-     LIMIT ?`,
+     ORDER BY (published_at IS NULL) ASC, published_at DESC, last_seen DESC, id ASC
+     LIMIT ? OFFSET ?`,
     bindings,
   );
 }
@@ -695,6 +699,7 @@ export async function searchCatalog(
   rawQuery: string,
   source: SourceId | null,
   limit = 80,
+  offset = 0,
 ): Promise<FeedItem[]> {
   const terms = searchTerms(rawQuery);
   if (!terms.length) return [];
@@ -702,22 +707,24 @@ export async function searchCatalog(
   const db = await getD1();
   if (!db || !(await ensureSchema(db))) return [];
   return ftsAvailable
-    ? searchFts(terms, source, limit)
-    : searchLike(terms, source, limit);
+    ? searchFts(terms, source, limit, offset)
+    : searchLike(terms, source, limit, offset);
 }
 
 export async function recentCatalog(
   source: SourceId | null,
   limit = 120,
+  offset = 0,
 ): Promise<FeedItem[]> {
   const where = source ? 'WHERE source = ?' : '';
   const bindings: unknown[] = source ? [source] : [];
   bindings.push(Math.max(1, Math.min(limit, 300)));
+  bindings.push(Math.max(0, Math.min(offset, 50_000)));
   return query(
     `SELECT ${COLUMNS} FROM articles
      ${where}
-     ORDER BY (published_at IS NULL) ASC, published_at DESC, last_seen DESC
-     LIMIT ?`,
+     ORDER BY (published_at IS NULL) ASC, published_at DESC, last_seen DESC, id ASC
+     LIMIT ? OFFSET ?`,
     bindings,
   );
 }

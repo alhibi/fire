@@ -10,6 +10,7 @@ import { useWorldFeed } from '@/lib/useWorldFeed';
 import { Icon } from './Icons';
 import { MetaLine } from './MetaLine';
 import { WorldNav } from './Nav';
+import { WorldArchive } from './WorldArchive';
 
 function Lede({ item }: { item: FeedItem }) {
   return (
@@ -207,7 +208,15 @@ function PsyState({
   );
 }
 
-export function PsycheWorld({ initial }: { initial: FeedSnapshot | null }) {
+export function PsycheWorld({
+  initial,
+  archive,
+  archiveTotal,
+}: {
+  initial: FeedSnapshot | null;
+  archive: FeedItem[];
+  archiveTotal: number;
+}) {
   const { snapshot, busy, error, refresh } = useWorldFeed('psyche', initial);
   const items = snapshot?.items ?? [];
   useReveal(items.length);
@@ -243,8 +252,14 @@ export function PsycheWorld({ initial }: { initial: FeedSnapshot | null }) {
               </div>
               <div className="psy-mast__note">
                 <span>
-                  <strong>{items.length}</strong> مادة في هذه الجلسة
+                  <strong>{archiveTotal || items.length}</strong>{' '}
+                  {archiveTotal ? 'مادة في الفهرس الكامل' : 'مادة في هذه الجلسة'}
                 </span>
+                {archiveTotal > 0 ? (
+                  <a className="arc-jump" href="#archive">
+                    الفهرس الكامل
+                  </a>
+                ) : null}
                 <span aria-hidden="true">·</span>
                 <button
                   type="button"
@@ -318,23 +333,30 @@ export function PsycheWorld({ initial }: { initial: FeedSnapshot | null }) {
               </section>
             ) : null}
 
-            <footer className="psy-foot">
-              <p className="psy-foot__note">
-                كل ما تقرأه هنا منشور على psyche.co ومملوك لتحريره. نعرض النص الكامل عندما
-                يكون متاحاً للعامة، ونُبقي رابط المصدر الأصلي ظاهراً دائماً.
-              </p>
-              <a
-                className="psy-foot__link"
-                href="https://psyche.co"
-                target="_blank"
-                rel="noreferrer"
-              >
-                psyche.co
-                <Icon name="external" size={13} />
-              </a>
-            </footer>
           </div>
         )}
+
+        {archiveTotal > 0 ? (
+          <WorldArchive source="psyche" initial={archive} total={archiveTotal} />
+        ) : null}
+
+        <div className="container">
+          <footer className="psy-foot">
+            <p className="psy-foot__note">
+              كل ما تقرأه هنا منشور على psyche.co ومملوك لتحريره. نعرض النص الكامل عندما
+              يكون متاحاً للعامة، ونُبقي رابط المصدر الأصلي ظاهراً دائماً.
+            </p>
+            <a
+              className="psy-foot__link"
+              href="https://psyche.co"
+              target="_blank"
+              rel="noreferrer"
+            >
+              psyche.co
+              <Icon name="external" size={13} />
+            </a>
+          </footer>
+        </div>
       </div>
     </div>
   );

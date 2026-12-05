@@ -10,6 +10,7 @@ import { useWorldFeed } from '@/lib/useWorldFeed';
 import { Icon } from './Icons';
 import { MetaLine } from './MetaLine';
 import { WorldNav } from './Nav';
+import { WorldArchive } from './WorldArchive';
 
 function Hero({ item }: { item: FeedItem }) {
   return (
@@ -157,7 +158,15 @@ function AeonState({
   );
 }
 
-export function AeonWorld({ initial }: { initial: FeedSnapshot | null }) {
+export function AeonWorld({
+  initial,
+  archive,
+  archiveTotal,
+}: {
+  initial: FeedSnapshot | null;
+  archive: FeedItem[];
+  archiveTotal: number;
+}) {
   const { snapshot, busy, error, refresh } = useWorldFeed('aeon', initial);
   const items = snapshot?.items ?? [];
   useReveal(items.length);
@@ -190,7 +199,12 @@ export function AeonWorld({ initial }: { initial: FeedSnapshot | null }) {
               </div>
               <div className="aeo-mast__note">
                 <strong>{arabicDate(new Date(snapshot.fetchedAt).toISOString())}</strong>
-                <span>{items.length} مادة في هذا الفهرس</span>
+                <span>{archiveTotal || items.length} مادة في الفهرس الكامل</span>
+                {archiveTotal > 0 ? (
+                  <a className="arc-jump" href="#archive">
+                    الفهرس الكامل
+                  </a>
+                ) : null}
                 <button
                   type="button"
                   className="aeo-refresh"
@@ -251,18 +265,25 @@ export function AeonWorld({ initial }: { initial: FeedSnapshot | null }) {
               </section>
             ) : null}
 
-            <footer className="aeo-foot">
-              <p className="aeo-foot__note">
-                كل ما تقرأه هنا منشور على aeon.co ومملوك لتحريره. نعرض النص الكامل عندما يكون
-                متاحاً للعامة، ونُبقي رابط المصدر الأصلي ظاهراً دائماً.
-              </p>
-              <a className="aeo-foot__link" href="https://aeon.co" target="_blank" rel="noreferrer">
-                aeon.co
-                <Icon name="external" size={12} />
-              </a>
-            </footer>
           </div>
         )}
+
+        {archiveTotal > 0 ? (
+          <WorldArchive source="aeon" initial={archive} total={archiveTotal} />
+        ) : null}
+
+        <div className="container">
+          <footer className="aeo-foot">
+            <p className="aeo-foot__note">
+              كل ما تقرأه هنا منشور على aeon.co ومملوك لتحريره. نعرض النص الكامل عندما يكون
+              متاحاً للعامة، ونُبقي رابط المصدر الأصلي ظاهراً دائماً.
+            </p>
+            <a className="aeo-foot__link" href="https://aeon.co" target="_blank" rel="noreferrer">
+              aeon.co
+              <Icon name="external" size={12} />
+            </a>
+          </footer>
+        </div>
       </div>
     </div>
   );

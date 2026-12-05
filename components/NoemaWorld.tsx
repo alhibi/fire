@@ -10,6 +10,7 @@ import { useWorldFeed } from '@/lib/useWorldFeed';
 import { Icon } from './Icons';
 import { MetaLine } from './MetaLine';
 import { WorldNav } from './Nav';
+import { WorldArchive } from './WorldArchive';
 
 function Hero({ item }: { item: FeedItem }) {
   return (
@@ -150,7 +151,15 @@ function NoemaState({
   );
 }
 
-export function NoemaWorld({ initial }: { initial: FeedSnapshot | null }) {
+export function NoemaWorld({
+  initial,
+  archive,
+  archiveTotal,
+}: {
+  initial: FeedSnapshot | null;
+  archive: FeedItem[];
+  archiveTotal: number;
+}) {
   const { snapshot, busy, error, refresh } = useWorldFeed('noema', initial);
   const items = snapshot?.items ?? [];
   useReveal(items.length);
@@ -185,8 +194,14 @@ export function NoemaWorld({ initial }: { initial: FeedSnapshot | null }) {
               </div>
               <div className="noe-mast__note">
                 <span>
-                  <strong>{items.length}</strong> مادة في هذه الجلسة
+                  <strong>{archiveTotal || items.length}</strong>{' '}
+                  {archiveTotal ? 'مادة في الفهرس الكامل' : 'مادة في هذه الجلسة'}
                 </span>
+                {archiveTotal > 0 ? (
+                  <a className="arc-jump" href="#archive">
+                    الفهرس الكامل
+                  </a>
+                ) : null}
                 <span className="noe-mast__dot" aria-hidden="true" />
                 <button
                   type="button"
@@ -264,23 +279,30 @@ export function NoemaWorld({ initial }: { initial: FeedSnapshot | null }) {
               </section>
             ) : null}
 
-            <footer className="noe-foot">
-              <p className="noe-foot__note">
-                كل ما تقرأه هنا منشور على noemamag.com ومملوك لتحريره. نعرض النص الكامل عندما
-                يكون متاحاً للعامة، ونُبقي رابط المصدر الأصلي ظاهراً دائماً.
-              </p>
-              <a
-                className="noe-foot__link"
-                href="https://www.noemamag.com"
-                target="_blank"
-                rel="noreferrer"
-              >
-                noemamag.com
-                <Icon name="external" size={12} />
-              </a>
-            </footer>
           </div>
         )}
+
+        {archiveTotal > 0 ? (
+          <WorldArchive source="noema" initial={archive} total={archiveTotal} />
+        ) : null}
+
+        <div className="container">
+          <footer className="noe-foot">
+            <p className="noe-foot__note">
+              كل ما تقرأه هنا منشور على noemamag.com ومملوك لتحريره. نعرض النص الكامل عندما
+              يكون متاحاً للعامة، ونُبقي رابط المصدر الأصلي ظاهراً دائماً.
+            </p>
+            <a
+              className="noe-foot__link"
+              href="https://www.noemamag.com"
+              target="_blank"
+              rel="noreferrer"
+            >
+              noemamag.com
+              <Icon name="external" size={12} />
+            </a>
+          </footer>
+        </div>
       </div>
     </div>
   );

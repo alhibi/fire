@@ -7,6 +7,7 @@ import '@/styles/worlds.css';
 import '@/styles/noema.css';
 import '@/styles/reader.css';
 import '@/styles/shelf.css';
+import '@/styles/archive.css';
 
 export const metadata: Metadata = {
   title: {
