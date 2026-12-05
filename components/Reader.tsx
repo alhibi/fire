@@ -3,9 +3,15 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { mergeArticleMeta } from '@/lib/article-meta';
 import { fetchArticle } from '@/lib/clientFeed';
 import { arabicDate, minutesLabel } from '@/lib/format';
-import { readOffline, saveOffline } from '@/lib/offline';
+import {
+  readOffline,
+  readOfflineTranslation,
+  saveOffline,
+  saveOfflineTranslation,
+} from '@/lib/offline';
 import { SOURCES, imageSrcSet, readHref, worldMode } from '@/lib/sources';
 import { library, useLibrary, type LibrarySeed } from '@/lib/store';
 import type { Translation } from '@/lib/translate';
@@ -77,10 +83,15 @@ export function Reader({
   const restoredRef = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // The header must describe the article the reader actually has. The server
+  // may only know a slug title when extraction failed; /api/article later
+  // supplies the real headline, byline and hero image.
+  const shown = mergeArticleMeta(meta, data);
+
   const active = arabic && lang === 'ar' ? arabic : null;
   const activeWords = active?.words ?? data?.words ?? 0;
   const activeMinutes = active?.minutes ?? data?.minutes;
-  const seed = seedOf(source, meta, activeMinutes ?? data?.minutes);
+  const seed = seedOf(source, shown, activeMinutes ?? data?.minutes);
   const saved = Boolean(lib.entries[meta.id]?.savedAt);
   const queued = Boolean(lib.entries[meta.id]?.queuedAt);
 
@@ -108,10 +119,28 @@ export function Reader({
     library.remember(seedOf(source, meta));
   }, [meta, source]);
 
+  /* A visit that began with a slug title is upgraded in place once the article
+     arrives, so the library and history show the real headline and byline. */
+  useEffect(() => {
+    if (!data) return;
+    library.remember(seedOf(source, mergeArticleMeta(meta, data), data.minutes));
+  }, [data, meta, source]);
+
   /* keep the full text on the device for offline reading */
   useEffect(() => {
     if (data) void saveOffline(data);
   }, [data]);
+
+  useEffect(() => {
+    if (arabic) void saveOfflineTranslation(arabic);
+  }, [arabic]);
+
+  /* The tab title follows whichever edition is on screen; the server could
+     only offer the slug before the article was extracted. */
+  useEffect(() => {
+    const name = active?.title || shown.title;
+    if (name) document.title = `${name} · FIRE, FROST & EARTH`;
+  }, [active, shown.title]);
 
   /* fetch the full text when the server could not */
   useEffect(() => {
@@ -147,6 +176,13 @@ export function Reader({
           setData(offline);
           setFromDevice(true);
           setState('ready');
+          // The Arabic edition is cached separately; without this the reader
+          // would silently fall back to English when the network is gone.
+          const edition = await readOfflineTranslation(meta.id);
+          if (edition && !cancelled) {
+            setArabic(edition);
+            setTrStatus('idle');
+          }
         } else {
           setFailure('unavailable');
           setState('error');
@@ -357,13 +393,13 @@ export function Reader({
   }, [panelOpen]);
 
   const toggleSave = () => {
-    const nowSaved = library.toggleSaved(seedOf(source, meta, data?.minutes));
+    const nowSaved = library.toggleSaved(seed);
     showToast(nowSaved ? 'حُفظ المقال في المحفوظات' : 'أُزيل المقال من المحفوظات');
     navigator.vibrate?.(8);
   };
 
   const toggleQueue = () => {
-    const nowQueued = library.toggleQueued(seedOf(source, meta, data?.minutes));
+    const nowQueued = library.toggleQueued(seed);
     showToast(nowQueued ? 'أُضيف إلى قائمة القراءة' : 'أُزيل من قائمة القراءة');
     navigator.vibrate?.(8);
   };
@@ -483,13 +519,13 @@ export function Reader({
 
       {source === 'psyche' ? (
         <header className="rdr-head rdr-head--psy">
-          {meta.heroImage ? (
+          {shown.heroImage ? (
             <div className="rdr-head__media">
               <img
-                src={meta.heroImage}
-                srcSet={imageSrcSet(meta.heroImage, [720, 1080, 1440, 1800])}
+                src={shown.heroImage}
+                srcSet={imageSrcSet(shown.heroImage, [720, 1080, 1440, 1800])}
                 sizes="100vw"
-                alt={meta.imageAlt ?? ''}
+                alt={shown.imageAlt ?? ''}
                 loading="eager"
                 fetchPriority="high"
                 decoding="async"
@@ -498,7 +534,7 @@ export function Reader({
           ) : null}
           <div className="rdr-head__inner">
             <div className="rdr-kicker">
-              <span>{meta.section ?? 'Psyche'}</span>
+              <span>{shown.section ?? 'Psyche'}</span>
               <span className="dot" aria-hidden="true" />
               <span>PSYCHE</span>
               {data ? (
@@ -519,25 +555,25 @@ export function Reader({
                   </p>
                 ) : null}
                 <p className="rdr-orig" dir="ltr" lang="en">
-                  {meta.title}
+                  {shown.title}
                 </p>
               </>
             ) : (
               <>
                 <h1 className="rdr-title" dir="ltr" lang="en">
-                  {meta.title}
+                  {shown.title}
                 </h1>
-                {meta.dek ? (
+                {shown.dek ? (
                   <p className="rdr-dek" dir="ltr" lang="en">
-                    {meta.dek}
+                    {shown.dek}
                   </p>
                 ) : null}
               </>
             )}
             <div className="rdr-meta">
-              {meta.author ? <strong>{meta.author}</strong> : null}
-              {meta.author && meta.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
-              {meta.publishedAt ? <span>{arabicDate(meta.publishedAt)}</span> : null}
+              {shown.author ? <strong>{shown.author}</strong> : null}
+              {shown.author && shown.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
+              {shown.publishedAt ? <span>{arabicDate(shown.publishedAt)}</span> : null}
               <span className="sep" aria-hidden="true" />
               <span>
                 {active ? 'النسخة العربية · ترجمة آلية' : `النص الكامل من ${sourceConfig.domain}`}
@@ -555,7 +591,7 @@ export function Reader({
         <header className="rdr-head rdr-head--noe">
           <div className="rdr-head__inner rdr-head__inner--noe">
             <div className="rdr-kicker">
-              <span>{meta.section ?? 'Noema'}</span>
+              <span>{shown.section ?? 'Noema'}</span>
               <span className="dot" aria-hidden="true" />
               <span>NOEMA</span>
               {data ? (
@@ -576,25 +612,25 @@ export function Reader({
                   </p>
                 ) : null}
                 <p className="rdr-orig" dir="ltr" lang="en">
-                  {meta.title}
+                  {shown.title}
                 </p>
               </>
             ) : (
               <>
                 <h1 className="rdr-title" dir="ltr" lang="en">
-                  {meta.title}
+                  {shown.title}
                 </h1>
-                {meta.dek ? (
+                {shown.dek ? (
                   <p className="rdr-dek" dir="ltr" lang="en">
-                    {meta.dek}
+                    {shown.dek}
                   </p>
                 ) : null}
               </>
             )}
             <div className="rdr-meta">
-              {meta.author ? <strong>{meta.author}</strong> : null}
-              {meta.author && meta.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
-              {meta.publishedAt ? <span>{arabicDate(meta.publishedAt)}</span> : null}
+              {shown.author ? <strong>{shown.author}</strong> : null}
+              {shown.author && shown.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
+              {shown.publishedAt ? <span>{arabicDate(shown.publishedAt)}</span> : null}
               <span className="sep" aria-hidden="true" />
               <span>
                 {active ? 'النسخة العربية · ترجمة آلية' : `النص الكامل من ${sourceConfig.domain}`}
@@ -606,20 +642,20 @@ export function Reader({
                 </>
               ) : null}
             </div>
-            {meta.heroImage ? (
+            {shown.heroImage ? (
               <figure className="rdr-figure-inset rdr-figure-inset--noe">
                 <img
-                  src={meta.heroImage}
-                  srcSet={imageSrcSet(meta.heroImage, [720, 1080, 1440, 1800])}
+                  src={shown.heroImage}
+                  srcSet={imageSrcSet(shown.heroImage, [720, 1080, 1440, 1800])}
                   sizes="100vw"
-                  alt={meta.imageAlt ?? ''}
+                  alt={shown.imageAlt ?? ''}
                   loading="eager"
                   fetchPriority="high"
                   decoding="async"
                 />
                 <figcaption>
-                  <span dir="ltr">{meta.imageAlt ?? meta.title}</span>
-                  <span>{meta.section ?? 'Noema'}</span>
+                  <span dir="ltr">{shown.imageAlt ?? shown.title}</span>
+                  <span>{shown.section ?? 'Noema'}</span>
                 </figcaption>
               </figure>
             ) : null}
@@ -629,7 +665,7 @@ export function Reader({
         <header className="rdr-head rdr-head--aeo">
           <div className="rdr-head__inner rdr-head__inner--aeo">
             <div className="rdr-kicker">
-              <span>{meta.section ?? 'Aeon'}</span>
+              <span>{shown.section ?? 'Aeon'}</span>
               <span className="dot" aria-hidden="true" />
               <span>AEON</span>
               {data ? (
@@ -650,44 +686,44 @@ export function Reader({
                   </p>
                 ) : null}
                 <p className="rdr-orig" dir="ltr" lang="en">
-                  {meta.title}
+                  {shown.title}
                 </p>
               </>
             ) : (
               <>
                 <h1 className="rdr-title" dir="ltr" lang="en">
-                  {meta.title}
+                  {shown.title}
                 </h1>
-                {meta.dek ? (
+                {shown.dek ? (
                   <p className="rdr-dek" dir="ltr" lang="en">
-                    {meta.dek}
+                    {shown.dek}
                   </p>
                 ) : null}
               </>
             )}
             <div className="rdr-meta">
-              {meta.author ? <strong>{meta.author}</strong> : null}
-              {meta.author && meta.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
-              {meta.publishedAt ? <span>{arabicDate(meta.publishedAt)}</span> : null}
+              {shown.author ? <strong>{shown.author}</strong> : null}
+              {shown.author && shown.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
+              {shown.publishedAt ? <span>{arabicDate(shown.publishedAt)}</span> : null}
               <span className="sep" aria-hidden="true" />
               <span>
                 {active ? 'النسخة العربية · ترجمة آلية' : `النص الكامل من ${sourceConfig.domain}`}
               </span>
             </div>
-            {meta.heroImage ? (
+            {shown.heroImage ? (
               <figure className="rdr-figure-inset">
                 <img
-                src={meta.heroImage}
-                srcSet={imageSrcSet(meta.heroImage, [720, 1080, 1440, 1800])}
+                src={shown.heroImage}
+                srcSet={imageSrcSet(shown.heroImage, [720, 1080, 1440, 1800])}
                 sizes="100vw"
-                alt={meta.imageAlt ?? ''}
+                alt={shown.imageAlt ?? ''}
                 loading="eager"
                 fetchPriority="high"
                 decoding="async"
               />
                 <figcaption>
-                  <span dir="ltr">{meta.imageAlt ?? meta.title}</span>
-                  <span>{meta.section ?? 'Aeon'}</span>
+                  <span dir="ltr">{shown.imageAlt ?? shown.title}</span>
+                  <span>{shown.section ?? 'Aeon'}</span>
                 </figcaption>
               </figure>
             ) : null}
@@ -769,11 +805,11 @@ export function Reader({
                 <div className="rdr-sourcecard__meta">
                   <span className="rdr-sourcecard__title">المصدر الأصلي</span>
                   <div className="rdr-sourcecard__line">
-                    {meta.author ? <span>{meta.author}</span> : null}
-                    {meta.author && meta.publishedAt ? (
+                    {shown.author ? <span>{shown.author}</span> : null}
+                    {shown.author && shown.publishedAt ? (
                       <span className="sep" aria-hidden="true" />
                     ) : null}
-                    {meta.publishedAt ? <span>{arabicDate(meta.publishedAt)}</span> : null}
+                    {shown.publishedAt ? <span>{arabicDate(shown.publishedAt)}</span> : null}
                     <span className="sep" aria-hidden="true" />
                     <span>{sourceConfig.domain}</span>
                   </div>

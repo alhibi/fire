@@ -162,10 +162,12 @@ export function AeonWorld({
   initial,
   archive,
   archiveTotal,
+  archiveEnabled,
 }: {
   initial: FeedSnapshot | null;
   archive: FeedItem[];
   archiveTotal: number;
+  archiveEnabled: boolean;
 }) {
   const { snapshot, busy, error, refresh } = useWorldFeed('aeon', initial);
   const items = snapshot?.items ?? [];
@@ -199,8 +201,15 @@ export function AeonWorld({
               </div>
               <div className="aeo-mast__note">
                 <strong>{arabicDate(new Date(snapshot.fetchedAt).toISOString())}</strong>
-                <span>{archiveTotal || items.length} مادة في الفهرس الكامل</span>
-                {archiveTotal > 0 ? (
+                <span>
+                  {archiveTotal || items.length}{' '}
+                  {archiveTotal
+                    ? 'مادة في الفهرس الكامل'
+                    : archiveEnabled
+                      ? 'مادة في الفهرس حتى الآن'
+                      : 'مادة في هذه الجلسة'}
+                </span>
+                {archiveEnabled ? (
                   <a className="arc-jump" href="#archive">
                     الفهرس الكامل
                   </a>
@@ -268,8 +277,8 @@ export function AeonWorld({
           </div>
         )}
 
-        {archiveTotal > 0 ? (
-          <WorldArchive source="aeon" initial={archive} total={archiveTotal} />
+        {archiveEnabled ? (
+          <WorldArchive source="aeon" initial={archive} total={archiveTotal} enabled />
         ) : null}
 
         <div className="container">

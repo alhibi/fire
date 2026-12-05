@@ -23,23 +23,44 @@ type CloudflareContext = {
 };
 
 let database: Promise<D1Database | null> | null = null;
+let retryAt = 0;
+
+/** A short cooldown keeps a hard failure from becoming a retry storm. */
+const RETRY_COOLDOWN = 5_000;
+
+async function connect(): Promise<D1Database | null> {
+  try {
+    const mod = (await import('@opennextjs/cloudflare')) as unknown as {
+      getCloudflareContext?: () => CloudflareContext | Promise<CloudflareContext>;
+    };
+    if (!mod.getCloudflareContext) return null;
+    const context = await mod.getCloudflareContext();
+    const binding = context?.env?.DB as D1Database | undefined;
+    return binding ?? null;
+  } catch {
+    // Node, tests, a deployment without the binding, or a call made outside a
+    // request scope (for example during static generation).
+    return null;
+  }
+}
 
 export async function getD1(): Promise<D1Database | null> {
-  if (!database) {
-    database = (async () => {
-      try {
-        const mod = (await import('@opennextjs/cloudflare')) as unknown as {
-          getCloudflareContext?: () => CloudflareContext | Promise<CloudflareContext>;
-        };
-        if (!mod.getCloudflareContext) return null;
-        const context = await mod.getCloudflareContext();
-        const binding = context?.env?.DB as D1Database | undefined;
-        return binding ?? null;
-      } catch {
-        // Node, tests, or a deployment without the binding.
-        return null;
-      }
-    })();
-  }
-  return database;
+  if (database) return database;
+  if (retryAt && Date.now() < retryAt) return null;
+
+  const attempt = connect();
+  database = attempt;
+  const resolved = await attempt;
+  if (resolved) return resolved;
+
+  /*
+   * A missing binding is not memoised forever. An isolate that asked before
+   * the Cloudflare context existed (or during a transient platform hiccup)
+   * used to be stuck without D1 for its whole lifetime — no catalog, no
+   * translation store — until the isolate happened to be recycled. A short
+   * cooldown keeps the retry cheap while letting the isolate recover.
+   */
+  database = null;
+  retryAt = Date.now() + RETRY_COOLDOWN;
+  return null;
 }

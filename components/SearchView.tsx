@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useScrollMemory } from '@/lib/scroll';
 import { foldSearch } from '@/lib/search-text';
 import { arabicDate } from '@/lib/format';
+import { mergeSearchResults } from '@/lib/search-merge';
 import { SOURCES, imageAt, imageSrcSet, readHref } from '@/lib/sources';
 import type { FeedItem, SourceId } from '@/lib/types';
 import { Icon } from './Icons';
@@ -139,10 +140,14 @@ function Result({
 
 export function SearchView({
   items,
+  initialMatches = [],
   initialQuery = '',
   initialScope = 'all',
 }: {
+  /** Live feed items: title, standfirst, byline and section, searched locally. */
   items: FeedItem[];
+  /** Full-text matches the server already found in the durable catalog. */
+  initialMatches?: FeedItem[];
   initialQuery?: string;
   initialScope?: Scope;
 }) {
@@ -152,7 +157,7 @@ export function SearchView({
   const [query, setQuery] = useState(initialQuery);
   const [scope, setScope] = useState<Scope>(initialScope);
   const [snippets, setSnippets] = useState<Record<string, string>>({});
-  const [archive, setArchive] = useState<FeedItem[]>([]);
+  const [archive, setArchive] = useState<FeedItem[]>(initialMatches);
   const [scan, setScan] = useState<Scan>(IDLE);
   const abortRef = useRef<AbortController | null>(null);
   useScrollMemory('/search', items.length > 0);
@@ -232,33 +237,20 @@ export function SearchView({
       .map((entry) => entry.item);
   }, [pool, terms]);
 
+  // The catalog is ranked by the server (FTS relevance or recency) and may hold
+  // essays that match only inside their prose. Re-scoring it against the
+  // metadata here would silently discard those body-only hits.
   const catalogResults = useMemo(() => {
     if (!terms.length) return [];
-    return archive
-      .map((item) => ({ item, score: scoreItem(item, terms) }))
-      .filter((entry): entry is { item: FeedItem; score: number } => entry.score !== null)
-      .sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score;
-        return (
-          (Date.parse(b.item.publishedAt ?? '') || 0) -
-          (Date.parse(a.item.publishedAt ?? '') || 0)
-        );
-      })
-      .map((entry) => entry.item);
-  }, [archive, terms]);
+    return archive.filter((item) => (scope === 'all' ? true : item.source === scope));
+  }, [archive, scope, terms]);
 
-  const results = useMemo(() => {
-    const seen = new Set<string>();
-    const out: FeedItem[] = [];
-    for (const item of [...metaResults, ...catalogResults]) {
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
-      out.push(item);
-    }
-    return out;
-  }, [catalogResults, metaResults]);
-
-  const archiveIds = useMemo(() => new Set(catalogResults.map((item) => item.id)), [catalogResults]);
+  const merged = useMemo(
+    () => mergeSearchResults(metaResults, catalogResults),
+    [catalogResults, metaResults],
+  );
+  const results = merged.results;
+  const archiveIds = merged.archiveIds;
   const metaIds = useMemo(() => new Set(results.map((item) => item.id)), [results]);
   const byId = useMemo(
     () => new Map([...items, ...archive].map((item) => [item.id, item])),

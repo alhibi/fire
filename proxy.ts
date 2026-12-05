@@ -2,7 +2,10 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 /**
  * Freebuff Sites serves dynamic API calls (and POST) from the primary site
- * origin. The custom hostname is an alias that redirects URL-bearing API
+ * origin.
+ *
+ * Next 16 calls this file convention `proxy`; the old `middleware` name still
+ * runs but is deprecated, and `next build` prints a warning for every deploy. The custom hostname is an alias that redirects URL-bearing API
  * requests and rejects POST with 409 "Use the primary site domain", so opening
  * the app there would leave search, article fallback and translation polling
  * broken. Send pages to the primary origin before the client makes any API
@@ -11,7 +14,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 const CUSTOM_HOST = 'fire-amp-frost-psyche-aeon-s8a4rk.freebuff.site';
 const PRIMARY_HOST = 'art.freebuff.site';
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const host = (request.headers.get('host') ?? '').split(':')[0].toLowerCase();
   if (host !== CUSTOM_HOST) return NextResponse.next();
 

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { arabicDate } from '@/lib/format';
 import { readHref, worldMode } from '@/lib/sources';
 import type { FeedItem, SourceId } from '@/lib/types';
@@ -9,6 +9,7 @@ import { useReveal } from '@/lib/useReveal';
 import { Icon } from './Icons';
 
 const PAGE = 48;
+const BOOTSTRAP_DELAYS = [5000, 12000, 24000];
 
 const COPY: Record<
   SourceId,
@@ -72,10 +73,13 @@ export function WorldArchive({
   source,
   initial,
   total,
+  enabled = false,
 }: {
   source: SourceId;
   initial: FeedItem[];
   total: number;
+  /** D1 is bound: the durable archive exists and can be queried. */
+  enabled?: boolean;
 }) {
   const copy = COPY[source];
   const [list, setList] = useState<FeedItem[]>(initial);
@@ -87,8 +91,54 @@ export function WorldArchive({
   const [hits, setHits] = useState<FeedItem[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(false);
+  const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
   const seen = useRef(new Set(initial.map((item) => item.id)));
   useReveal(list.length + (hits?.length ?? 0));
+
+  const appendPage = useCallback((page: FeedItem[]): number => {
+    const fresh = page.filter((item) => {
+      if (seen.current.has(item.id)) return false;
+      seen.current.add(item.id);
+      return true;
+    });
+    if (fresh.length) setList((prev) => [...prev, ...fresh]);
+    return fresh.length;
+  }, []);
+
+  /* On a brand-new database the sitemap crawl is still running when the first
+     reader arrives. The archive section used to stay invisible until a manual
+     reload; it now fills itself as soon as the catalog has rows. */
+  useEffect(() => {
+    if (!enabled || count > 0 || list.length) return;
+    if (bootstrapAttempt >= BOOTSTRAP_DELAYS.length) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/catalog?scope=${source}&limit=${PAGE}&offset=0`, {
+          cache: 'no-store',
+        });
+        if (!response.ok) throw new Error('catalog-unavailable');
+        const payload = (await response.json()) as { items?: FeedItem[]; total?: number | null };
+        if (cancelled) return;
+        const page = Array.isArray(payload.items) ? payload.items : [];
+        if (typeof payload.total === 'number') setCount(Math.max(payload.total, page.length));
+        if (page.length) {
+          appendPage(page);
+          setOffset(page.length);
+          return;
+        }
+      } catch {
+        /* a later attempt retries */
+      }
+      if (!cancelled) setBootstrapAttempt((value) => value + 1);
+    }, BOOTSTRAP_DELAYS[bootstrapAttempt]);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [appendPage, bootstrapAttempt, count, enabled, list.length, source]);
 
   useEffect(() => {
     const q = query.trim();
@@ -130,7 +180,7 @@ export function WorldArchive({
     };
   }, [query, source]);
 
-  const loadMore = async () => {
+  const loadMore = useCallback(async () => {
     if (busy) return;
     setBusy(true);
     setError(false);
@@ -142,33 +192,31 @@ export function WorldArchive({
       if (!response.ok) throw new Error('catalog-unavailable');
       const payload = (await response.json()) as { items?: FeedItem[]; total?: number | null };
       const page = Array.isArray(payload.items) ? payload.items : [];
-      const fresh = page.filter((item) => {
-        if (seen.current.has(item.id)) return false;
-        seen.current.add(item.id);
-        return true;
-      });
-      setList((prev) => [...prev, ...fresh]);
+      appendPage(page);
       setOffset((prev) => prev + page.length);
       if (typeof payload.total === 'number') setCount(payload.total);
-      if (!page.length) setCount(Math.max(count, offset));
+      if (!page.length) setCount((prev) => Math.max(prev, offset));
     } catch {
       setError(true);
     } finally {
       setBusy(false);
     }
-  };
+  }, [appendPage, busy, offset, source]);
 
-  if (!count && !initial.length) return null;
+  if (!enabled) return null;
 
   const mode = worldMode(source);
   const showingSearch = query.trim().length >= 2;
   const rows = showingSearch ? (hits ?? []) : list;
   const remaining = Math.max(0, count - list.length);
+  const exhaustedBootstrap = count === 0 && bootstrapAttempt >= BOOTSTRAP_DELAYS.length;
   const status = showingSearch
     ? searching
       ? 'يبحث في الفهرس…'
       : `${rows.length} نتيجة`
-    : `عرض ${formatCount(list.length)} من ${formatCount(count)}`;
+    : count
+      ? `عرض ${formatCount(list.length)} من ${formatCount(count)}`
+      : 'يُبنى الفهرس الآن…';
 
   return (
     <section
@@ -187,7 +235,7 @@ export function WorldArchive({
             <p className="arc__dek">{copy.dek}</p>
           </div>
           <div className="arc__stat">
-            <span className="arc__stat-num">{formatCount(count)}</span>
+            <span className="arc__stat-num">{count ? formatCount(count) : '—'}</span>
             <span className="arc__stat-label">مادة في الفهرس الكامل</span>
           </div>
         </div>
@@ -226,8 +274,30 @@ export function WorldArchive({
             ))}
           </div>
         ) : (
-          <p className="arc__empty">{showingSearch ? copy.empty : 'يُبنى الفهرس الآن…'}</p>
+          <p className="arc__empty">
+            {showingSearch
+              ? copy.empty
+              : exhaustedBootstrap
+                ? 'لم يكتمل بناء الفهرس في هذه اللحظة. أعد المحاولة بعد قليل.'
+                : 'يُبنى الفهرس الآن… يعود تلقائياً حين تجهز أول دفعة.'}
+          </p>
         )}
+
+        {!showingSearch && !count && exhaustedBootstrap ? (
+          <div className="arc__more">
+            <button
+              type="button"
+              onClick={() => {
+                setBootstrapAttempt(0);
+                setBusy(true);
+                window.setTimeout(() => setBusy(false), 700);
+              }}
+              disabled={busy}
+            >
+              إعادة محاولة بناء الفهرس
+            </button>
+          </div>
+        ) : null}
 
         {!showingSearch && remaining > 0 ? (
           <div className="arc__more">

@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
-import { arabicDate, relativeArabic } from '@/lib/format';
+import { useEffect, useState } from 'react';
+import { arabicDate, minutesShort, relativeArabic } from '@/lib/format';
 import { SOURCES, imageAt, imageSrcSet, readHref } from '@/lib/sources';
 import {
   historyItems,
@@ -23,7 +23,15 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'history', label: 'سجل القراءة' },
 ];
 
-function ItemRow({ entry, tab }: { entry: LibraryEntry; tab: Tab }) {
+function ItemRow({
+  entry,
+  tab,
+  onRemove,
+}: {
+  entry: LibraryEntry;
+  tab: Tab;
+  onRemove: (entry: LibraryEntry, tab: Tab) => void;
+}) {
   const progress = entry.progress ?? 0;
   return (
     <div className="shelf-item">
@@ -60,7 +68,7 @@ function ItemRow({ entry, tab }: { entry: LibraryEntry; tab: Tab }) {
           {entry.minutes ? (
             <>
               <span className="sep" aria-hidden="true" />
-              <span>{entry.minutes} دقيقة</span>
+              <span>{minutesShort(entry.minutes)}</span>
             </>
           ) : null}
           {tab === 'history' ? (
@@ -84,8 +92,14 @@ function ItemRow({ entry, tab }: { entry: LibraryEntry; tab: Tab }) {
         <button
           type="button"
           className="shelf-icon"
-          onClick={() => library.remove(entry.id)}
-          aria-label={`إزالة ${entry.title} من المكتبة`}
+          onClick={() => onRemove(entry, tab)}
+          aria-label={
+            tab === 'history'
+              ? entry.savedAt || entry.queuedAt
+                ? `إزالة ${entry.title} من سجل القراءة`
+                : `حذف ${entry.title} من سجل القراءة`
+              : `إزالة ${entry.title} من المكتبة`
+          }
         >
           <Icon name="trash" size={14} />
         </button>
@@ -105,6 +119,16 @@ export function Library({ initialTab }: { initialTab: Tab }) {
   const lib = useLibrary();
   const [tab, setTab] = useState<Tab>(initialTab);
 
+  /* The tab belongs in the URL: reloading, sharing or reopening the page
+     should not silently drop the reader into a different shelf. The URL is
+     changed in place — this page holds its state on the client, so a router
+     navigation would only refetch the server shell. */
+  useEffect(() => {
+    const target = tab === 'saved' ? '/library' : `/library?tab=${tab}`;
+    if (`${window.location.pathname}${window.location.search}` === target) return;
+    window.history.replaceState(null, '', target);
+  }, [tab]);
+
   const saved = savedItems(lib);
   const queued = queuedItems(lib);
   const history = historyItems(lib);
@@ -114,7 +138,7 @@ export function Library({ initialTab }: { initialTab: Tab }) {
     tab === 'saved'
       ? {
           title: 'المحفوظات',
-          sub: 'المقالات التي اخترت الاحتفاظ بها. تبقى على جهازك، ويُحفظ النص الكامل عند فتحها للمرة الثانية.',
+          sub: 'المقالات التي اخترت الاحتفاظ بها. تبقى على جهازك، ويُخزَّن النص الكامل والنسخة العربية عند فتح المقال.',
           empty: 'لم تحفظ أي مقال بعد.',
           hint: 'افتح مقالاً في Psyche أو Aeon أو Noema، ثم اضغط «حفظ» في شريط القراءة.',
         }
@@ -127,7 +151,7 @@ export function Library({ initialTab }: { initialTab: Tab }) {
           }
         : {
             title: 'سجل القراءة',
-            sub: 'كل مقال فتحته، وآخر موضع توقفت عنده. يُستعاد الموضع تلقائياً عند العودة.',
+            sub: 'كل مقال فتحته، وآخر موضع توقفت عنده. يُستعاد الموضع تلقائياً عند العودة، ويُحدَّث الوقت مع كل زيارة.',
             empty: 'لا يوجد سجل قراءة بعد.',
             hint: 'يُضاف كل مقال تفتحه إلى السجل تلقائياً.',
           };
@@ -145,7 +169,8 @@ export function Library({ initialTab }: { initialTab: Tab }) {
             <p className="shelf-sub">{copy.sub}</p>
           </div>
 
-          <div className="shelf-tabs" role="tablist" aria-label="أقسام المكتبة">
+          <div className="shelf-tools">
+            <div className="shelf-tabs" role="tablist" aria-label="أقسام المكتبة">
             {TABS.map((item) => {
               const count =
                 item.id === 'saved' ? saved.length : item.id === 'queue' ? queued.length : history.length;
@@ -163,12 +188,31 @@ export function Library({ initialTab }: { initialTab: Tab }) {
                 </button>
               );
             })}
+            </div>
+            {tab === 'history' && history.length ? (
+              <button
+                type="button"
+                className="shelf-clear"
+                onClick={() => library.clearHistory()}
+              >
+                مسح السجل
+              </button>
+            ) : null}
           </div>
 
           {current.length ? (
             <div className="shelf-list">
               {current.map((entry) => (
-                <ItemRow key={entry.id} entry={entry} tab={tab} />
+                <ItemRow
+                  key={entry.id}
+                  entry={entry}
+                  tab={tab}
+                  onRemove={(target, targetTab) =>
+                    targetTab === 'history'
+                      ? library.forgetHistory(target.id)
+                      : library.remove(target.id)
+                  }
+                />
               ))}
             </div>
           ) : (

@@ -1,4 +1,5 @@
 import { getD1 } from './cloud-d1';
+import { TRANSLATION_VERSION } from './translation-version';
 import type { Translation } from './translate';
 
 /**
@@ -54,7 +55,7 @@ export async function readCloudTranslation(
     if (
       parsed &&
       parsed.url === expectedUrl &&
-      parsed.v === 4 &&
+      parsed.v === TRANSLATION_VERSION &&
       typeof parsed.html === 'string' &&
       parsed.html.length > 0
     ) {

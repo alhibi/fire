@@ -1,6 +1,7 @@
 import { extractArticle } from '@/lib/extract';
 import { getFeed } from '@/lib/feeds';
 import { cleanText } from '@/lib/html';
+import { foldSearch, searchTerms } from '@/lib/search-text';
 import { SOURCE_IDS, asSourceId } from '@/lib/sources';
 import type { FeedItem, SourceId } from '@/lib/types';
 
@@ -33,23 +34,15 @@ const g = globalThis as unknown as GlobalCache;
 const textCache = (g.__ffTextCache ??= new Map<string, TextEntry>());
 const inflight = (g.__ffTextInflight ??= new Map<string, Promise<TextEntry | null>>());
 
-/** Same fold the client uses, so highlights land on the right words. */
-function fold(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
-    .replace(/[أإآ]/g, 'ا')
-    .replace(/ى/g, 'ي')
-    .replace(/ة/g, 'ه')
-    .replace(/[’‘]/g, "'")
-    .replace(/[“”]/g, '"');
-}
-
+/**
+ * Same fold as the client and the catalog, so a highlight lands on the word
+ * that matched. Keeping a private copy here silently drifted from the others.
+ */
 function wordsOf(text: string): Word[] {
   const words: Word[] = [];
   const re = /\S+/g;
   let match: RegExpExecArray | null;
-  while ((match = re.exec(text))) words.push({ raw: match[0], norm: fold(match[0]) });
+  while ((match = re.exec(text))) words.push({ raw: match[0], norm: foldSearch(match[0]) });
   return words;
 }
 
@@ -169,14 +162,9 @@ function escapeLine(value: string): string {
 async function searchResponse(rawQuery: string, scope: string, signal: AbortSignal) {
   const raw = rawQuery.trim();
 
-  const terms = Array.from(
-    new Set(
-      fold(raw)
-        .split(/\s+/)
-        .map((term) => term.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
-        .filter((term) => term.length > 1),
-    ),
-  ).slice(0, 6);
+  // Two-letter Arabic words are real search terms ("في", "من"), and
+  // the catalog accepts them; the body scan must use the same vocabulary.
+  const terms = searchTerms(raw).filter((term) => term.length > 1);
 
   if (!raw || !terms.length) {
     return Response.json({ error: 'empty-query' }, { status: 400 });

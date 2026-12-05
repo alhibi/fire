@@ -34,8 +34,17 @@ export interface ArchiveBatchResult {
  * every isolate, so a busy day cannot turn the archive into a crawl storm. The
  * batch runs after the response, and each article is stored once.
  */
+let nextClaimAt = 0;
+
 export async function scheduleArchiveBatch(limit = 10): Promise<void> {
-  if (!(await claimArchiveBatch())) return;
+  // Page views should not each pay for a D1 round-trip just to learn that the
+  // ten-minute window has not elapsed. The memo is per isolate and only ever
+  // skips work the durable marker would skip anyway.
+  if (Date.now() < nextClaimAt) return;
+
+  const claimed = await claimArchiveBatch();
+  nextClaimAt = Date.now() + (claimed ? 9 * 60_000 : 60_000);
+  if (!claimed) return;
 
   const run = () => archiveCatalogBatch({ limit }).catch(() => {});
   try {

@@ -32,3 +32,11 @@ jobs:
 
       - name: Typecheck and test
         run: npm run check
+
+      # `next build` runs its own TypeScript pass and route analysis, which
+      # `tsc --noEmit` alone does not cover. Translation is skipped so the job
+      # needs no network; the committed archive is preserved by embed-archive.
+      - name: Production build
+        env:
+          FF_SKIP_PRETRANSLATE: '1'
+        run: npm run build

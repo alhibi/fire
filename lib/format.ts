@@ -42,6 +42,18 @@ export function latinDate(iso?: string): string {
   return `${LAT_MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 }
 
+/**
+ * Arabic counts change shape at two, at ten, and again at eleven. "قبل 15
+ * ساعات" is wrong; it has to be "قبل 15 ساعة", and "قبل 20 أيام" has to be
+ * "قبل 20 يومًا".
+ */
+function arabicCount(n: number, one: string, two: string, few: string, many: string): string {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n >= 3 && n <= 10) return `${n} ${few}`;
+  return `${n} ${many}`;
+}
+
 export function relativeArabic(iso?: string): string {
   if (!iso) return '';
   const d = new Date(iso).getTime();
@@ -52,12 +64,12 @@ export function relativeArabic(iso?: string): string {
   if (diff < hour) return 'قبل قليل';
   if (diff < day) {
     const n = Math.max(1, Math.round(diff / hour));
-    return n === 1 ? 'قبل ساعة' : n === 2 ? 'قبل ساعتين' : `قبل ${n} ساعات`;
+    return `قبل ${arabicCount(n, 'ساعة', 'ساعتين', 'ساعات', 'ساعة')}`;
   }
   if (diff < 2 * day) return 'أمس';
   if (diff < 30 * day) {
     const n = Math.round(diff / day);
-    return n === 1 ? 'قبل يوم' : n === 2 ? 'قبل يومين' : `قبل ${n} أيام`;
+    return `قبل ${arabicCount(n, 'يوم', 'يومين', 'أيام', 'يومًا')}`;
   }
   return arabicDate(iso);
 }
@@ -68,6 +80,18 @@ export function minutesLabel(minutes?: number): string {
   if (minutes === 2) return 'دقيقتان';
   if (minutes <= 10) return `${minutes} دقائق`;
   return `${minutes} دقيقة`;
+}
+
+/** Short form for metadata rows: "7 دقائق", not "7 دقيقة قراءة". */
+export function minutesShort(minutes?: number): string {
+  if (!minutes || minutes < 1) return '';
+  return arabicCount(
+    Math.round(minutes),
+    'دقيقة',
+    'دقيقتان',
+    'دقائق',
+    'دقيقة',
+  );
 }
 
 export function cx(...values: Array<string | false | null | undefined>): string {
