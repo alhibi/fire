@@ -22,8 +22,9 @@
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
     "build": "next build",
-    "prebuild": "tsx scripts/pretranslate.ts --build && tsx scripts/embed-archive.ts",
+    "prebuild": "tsx scripts/build-editorial.ts && tsx scripts/pretranslate.ts --build && tsx scripts/embed-archive.ts",
     "pretranslate": "tsx scripts/pretranslate.ts",
+    "editorial:build": "tsx scripts/build-editorial.ts",
     "start": "next start -H 0.0.0.0 -p 3000",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",

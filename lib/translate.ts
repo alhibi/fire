@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { editorialCounts, editorialEdition } from './editorial';
 import { cleanText, wordsIn } from './html';
 import { readCloudTranslation, writeCloudTranslation } from './translation-cloud';
 import {
@@ -44,7 +45,14 @@ export interface Translation {
   words: number;
   minutes: number;
   translatedAt: number;
-  engine: 'bing';
+  /**
+   * `bing` is the runtime machine engine; `editorial` marks an edition written
+   * and reviewed for the permanent curated collection. The reader labels the
+   * two differently and never calls an editorial edition "machine translation".
+   */
+  engine: 'bing' | 'editorial';
+  /** Present and true only on a curated, hand-authored edition. */
+  editorial?: boolean;
   /** Digest of the source article the translation was made from. */
   sourceDigest: string;
   /** How many prose blocks came back in Arabic. */
@@ -572,7 +580,8 @@ export function isTranslation(value: unknown, expectedUrl?: string): value is Tr
     record.minutes > 0 &&
     typeof record.translatedAt === 'number' &&
     Number.isFinite(record.translatedAt) &&
-    record.engine === 'bing' &&
+    (record.engine === 'bing' || record.engine === 'editorial') &&
+    (record.editorial === undefined || typeof record.editorial === 'boolean') &&
     typeof record.sourceDigest === 'string' &&
     /^[0-9a-f]{40}$/.test(record.sourceDigest) &&
     typeof record.blocks === 'number' &&
@@ -623,6 +632,12 @@ async function writeStored(translation: Translation): Promise<void> {
 
 /** A stored translation for this URL, validated against the current text. */
 export async function readTranslation(article: Article): Promise<Translation | null> {
+  // The curated collection outranks every generated edition. It is written
+  // for this URL and kept with the app, so it remains readable even when the
+  // publisher changes the page or the machine provider is unavailable.
+  const editorial = editorialEdition(article.url);
+  if (editorial) return editorial;
+
   const memo = memory.get(article.url);
   if (memo && memo.sourceDigest === digestOf(article)) return memo;
 
@@ -634,6 +649,9 @@ export async function readTranslation(article: Article): Promise<Translation | n
 
 /** Cheap existence check for the warmer: no extraction, no digest work. */
 export async function storedTranslation(url: string): Promise<Translation | null> {
+  const editorial = editorialEdition(url);
+  if (editorial) return editorial;
+
   const memo = memory.get(url);
   if (memo) return memo;
   const stored = await readStored(url);
@@ -737,8 +755,10 @@ export async function translationStats(): Promise<{
   files: number;
   bytes: number;
   embedded: number;
+  editorial: number;
 }> {
   const embedded = Object.keys(ARCHIVE.records ?? {}).length;
+  const curated = editorialCounts().total;
   try {
     const entries = await readdir(TRANSLATION_DIR, { withFileTypes: true });
     const files = entries.filter((entry) => entry.isFile() && entry.name.endsWith('.json'));
@@ -750,8 +770,8 @@ export async function translationStats(): Promise<{
         /* a file can vanish between readdir and stat */
       }
     }
-    return { files: files.length, bytes, embedded };
+    return { files: files.length, bytes, embedded, editorial: curated };
   } catch {
-    return { files: 0, bytes: 0, embedded };
+    return { files: 0, bytes: 0, embedded, editorial: curated };
   }
 }

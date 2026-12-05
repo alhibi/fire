@@ -5,11 +5,13 @@ import { Suspense } from 'react';
 import { Reader } from '@/components/Reader';
 import { ReaderSkeleton } from '@/components/ReaderSkeleton';
 import { getStoredArticle, rememberArticle } from '@/lib/catalog';
+import { editorialArticleMeta, editorialEdition } from '@/lib/editorial';
 import { extractArticle } from '@/lib/extract';
 import { getFeed } from '@/lib/feeds';
-import { SOURCES, asSourceId, itemId, plausibleTitle, sectionOf, worldMode } from '@/lib/sources';
+import { resolveReadView } from '@/lib/read-view';
+import { SOURCES, asSourceId, plausibleTitle, worldMode } from '@/lib/sources';
 import { ensureTranslation, readTranslation, storedTranslation } from '@/lib/translate';
-import type { ArticleMeta, ExtractionResult, SourceId } from '@/lib/types';
+import type { Article, ExtractionResult, SourceId } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +51,12 @@ export default async function ReadPage({ params }: { params: Promise<Params> }) 
 }
 
 async function ArticleRoom({ id, url }: { id: SourceId; url: string }) {
+  // Resolve the curated edition before touching the network. It is embedded
+  // in the build, so it must remain readable when the publisher is slow, has
+  // removed the page, or blocks extraction altogether.
+  const curated = editorialEdition(url);
+  const curatedMeta = curated ? editorialArticleMeta(url, id) : null;
+
   const [extracted, feed] = await Promise.all([
     extractArticle(url).catch(() => null as ExtractionResult | null),
     getFeed(id).catch(() => null),
@@ -56,29 +64,27 @@ async function ArticleRoom({ id, url }: { id: SourceId; url: string }) {
 
   // Keep the first full copy of every opened essay. If the publisher later
   // drops the page, the reader can still serve what it has already seen.
-  let result = extracted;
+  let stored: Article | null = null;
   if (extracted?.ok && extracted.article) {
     await rememberArticle(extracted.article).catch(() => {});
-  } else if (!extracted?.ok) {
-    const stored = await getStoredArticle(url);
-    if (stored) result = { ok: true, meta: stored, article: stored };
+  } else {
+    stored = await getStoredArticle(url).catch(() => null);
   }
 
-  const meta: ArticleMeta = result?.meta ?? {
-    id: itemId(id, url),
+  const { meta, article } = resolveReadView({
     source: id,
     url,
-    title: plausibleTitle(url),
-    section: sectionOf(url, id) || undefined,
-    kind: 'essay',
-  };
+    extracted,
+    stored,
+    curatedMeta,
+  });
 
-  // A finished Arabic edition is read from disk — no network, no wait. If it
-  // is missing, the request is allowed to finish first and the translation is
-  // prepared in the background while the English text stays readable.
-  const translation = result?.ok && result.article ? await readTranslation(result.article) : null;
-  if (result?.ok && result.article && !translation) {
-    const pending = result.article;
+  // A finished Arabic edition is read from disk — no network, no wait. A
+  // curated edition is served even when there is no English article at all;
+  // the reader renders it on its own instead of failing.
+  const translation = curated ?? (article ? await readTranslation(article) : null);
+  if (article && !translation) {
+    const pending = article;
     try {
       after(() => ensureTranslation(pending).catch(() => {}));
     } catch {
@@ -113,9 +119,9 @@ async function ArticleRoom({ id, url }: { id: SourceId; url: string }) {
       <Reader
         source={id}
         meta={meta}
-        article={result?.ok && result.article ? result.article : null}
+        article={article}
         translation={translation}
-        reason={result?.reason}
+        reason={extracted?.reason}
         related={related}
       />
     </div>

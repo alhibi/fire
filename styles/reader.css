@@ -1686,6 +1686,32 @@
   color: #a9bcc6;
 }
 
+/* A curated edition is marked, not passed off as machine output. */
+.rdr-verified {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 7px;
+  margin-block-end: 2px;
+  padding: 5px 11px 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--rdr-accent) 42%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rdr-accent) 8%, transparent);
+  color: var(--rdr-accent);
+  font-family: var(--ar-text);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-align: right;
+}
+
+.rdr--psy .rdr-verified {
+  color: var(--psy-gold);
+  border-color: color-mix(in srgb, var(--psy-gold) 45%, transparent);
+  background: color-mix(in srgb, var(--psy-gold) 9%, transparent);
+}
+
 /* the English title stays visible: the essay's real name is part of it */
 .rdr-orig {
   font-family: var(--lat-text);

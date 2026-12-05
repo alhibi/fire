@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { mergeArticleMeta } from '@/lib/article-meta';
+import { readingLanguage } from '@/lib/read-view';
+import { EDITORIAL_BADGE } from '@/lib/editorial-constants';
 import { fetchArticle } from '@/lib/clientFeed';
 import { arabicDate, minutesLabel } from '@/lib/format';
 import {
@@ -91,6 +93,7 @@ function ReaderHead({
 }) {
   const skin = HEAD_SKINS[source];
   const domain = SOURCES[source].domain;
+  const verified = active?.engine === 'editorial';
   const image = shown.heroImage ? (
     <img
       src={shown.heroImage}
@@ -119,6 +122,12 @@ function ReaderHead({
 
   const title = active ? (
     <>
+      {verified ? (
+        <span className="rdr-verified">
+          <Icon name="check" size={12} />
+          {EDITORIAL_BADGE}
+        </span>
+      ) : null}
       <h1 className="rdr-title rdr-title--ar" dir="rtl" lang="ar">
         {active.title}
       </h1>
@@ -150,7 +159,13 @@ function ReaderHead({
       {shown.author && shown.publishedAt ? <span className="sep" aria-hidden="true" /> : null}
       {shown.publishedAt ? <span>{arabicDate(shown.publishedAt)}</span> : null}
       <span className="sep" aria-hidden="true" />
-      <span>{active ? 'النسخة العربية · ترجمة آلية' : `النص الكامل من ${domain}`}</span>
+      <span>
+        {active
+          ? verified
+            ? 'النسخة العربية · ترجمة تحريرية موثّقة'
+            : 'النسخة العربية · ترجمة آلية'
+          : `النص الكامل من ${domain}`}
+      </span>
       {fromDevice ? (
         <>
           <span className="sep" aria-hidden="true" />
@@ -220,7 +235,7 @@ export function Reader({
   );
   const [data, setData] = useState<Article | null>(article);
   const [state, setState] = useState<'ready' | 'loading' | 'error' | 'empty'>(
-    article
+    article || translation
       ? 'ready'
       : reason === 'no-body' || reason === 'blocked' || reason === 'video'
         ? 'empty'
@@ -249,7 +264,12 @@ export function Reader({
   // supplies the real headline, byline and hero image.
   const shown = mergeArticleMeta(meta, data);
 
-  const active = arabic && lang === 'ar' ? arabic : null;
+  // When the publisher's page is gone, the curated edition may be the only
+  // text on hand. Arabic is then shown regardless of the saved preference:
+  // there is no English original to switch to.
+  const displayLang = readingLanguage(lang, Boolean(data), Boolean(arabic));
+  const active = arabic && displayLang === 'ar' ? arabic : null;
+  const verified = active?.engine === 'editorial';
   const activeWords = active?.words ?? data?.words ?? 0;
   const activeMinutes = active?.minutes ?? data?.minutes;
   const seed = seedOf(source, shown, activeMinutes ?? data?.minutes);
@@ -306,6 +326,9 @@ export function Reader({
   /* fetch the full text when the server could not */
   useEffect(() => {
     if (article) return;
+    // A finished edition is already readable; a failed source fetch must not
+    // replace it with an error. The curated copy is complete on its own.
+    if (translation) return;
     if (reason === 'no-body' || reason === 'blocked' || reason === 'video') {
       setFailure(reason);
       setState('empty');
@@ -354,7 +377,7 @@ export function Reader({
     return () => {
       cancelled = true;
     };
-  }, [article, meta.id, meta.url, reason]);
+  }, [article, meta.id, meta.url, reason, translation]);
 
   /* The Arabic edition is prepared on the server. Poll until it lands, then
      swap it into place without a reload; the English text stays readable the
@@ -411,7 +434,7 @@ export function Reader({
 
   /* restore the saved reading position */
   useEffect(() => {
-    if (!lib.ready || restoredRef.current || !data) return;
+    if (!lib.ready || restoredRef.current || (!data && !active)) return;
     restoredRef.current = true;
     const entry = lib.entries[meta.id];
     const target = entry?.scroll ?? 0;
@@ -426,11 +449,11 @@ export function Reader({
       const y = absoluteTop + (end - absoluteTop) * target;
       window.scrollTo({ top: Math.max(0, y - 48), behavior: 'auto' });
     });
-  }, [data, lib.ready, lib.entries, meta.id]);
+  }, [active, data, lib.ready, lib.entries, meta.id]);
 
   /* progress, toolbar hiding and position saving */
   useEffect(() => {
-    if (!data) return;
+    if (!data && !active) return;
     let frame = 0;
 
     const measure = () => {
@@ -476,11 +499,11 @@ export function Reader({
       window.removeEventListener('resize', onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
-  }, [arabic, data, lang, meta.id]);
+  }, [active, arabic, data, lang, meta.id]);
 
   /* quiet reveals for headings, figures and quotes */
   useEffect(() => {
-    if (!data) return;
+    if (!data && !active) return;
     const root = articleRef.current;
     if (!root) return;
     const targets = Array.from(
@@ -510,7 +533,7 @@ export function Reader({
       observer.disconnect();
       window.clearTimeout(fallback);
     };
-  }, [arabic, data, lang]);
+  }, [active, arabic, data, lang]);
 
   /* the panel takes focus, and gives it back to its button on close */
   useEffect(() => {
@@ -623,17 +646,19 @@ export function Reader({
         <div className="rdr-lang" role="group" aria-label="لغة القراءة">
           <button
             type="button"
-            data-on={lang === 'ar' ? '1' : undefined}
-            aria-pressed={lang === 'ar'}
+            data-on={displayLang === 'ar' ? '1' : undefined}
+            aria-pressed={displayLang === 'ar'}
             onClick={() => switchLang('ar')}
           >
             عربي
           </button>
           <button
             type="button"
-            data-on={lang === 'en' ? '1' : undefined}
-            aria-pressed={lang === 'en'}
+            data-on={displayLang === 'en' ? '1' : undefined}
+            aria-pressed={displayLang === 'en'}
             lang="en"
+            disabled={!data}
+            title={!data ? 'النص الأصلي غير متاح' : undefined}
             onClick={() => switchLang('en')}
           >
             EN
@@ -681,15 +706,15 @@ export function Reader({
       <ReaderHead
         source={source}
         shown={shown}
-        minutes={data?.minutes}
+        minutes={activeMinutes}
         active={active}
         fromDevice={fromDevice}
       />
 
       <main className="rdr-main">
-        {state === 'ready' && data ? (
+        {state === 'ready' && (data || active) ? (
           <div className="rdr-article" ref={articleRef}>
-            {lang === 'ar' && !arabic ? (
+            {displayLang === 'ar' && !arabic ? (
               <div
                 className="rdr-trwait"
                 role="status"
@@ -732,14 +757,14 @@ export function Reader({
                 lang="ar"
                 dangerouslySetInnerHTML={{ __html: active.html }}
               />
-            ) : (
+            ) : data ? (
               <article
                 className="rdr-prose"
                 dir="ltr"
                 lang="en"
                 dangerouslySetInnerHTML={{ __html: data.html }}
               />
-            )}
+            ) : null}
 
             <section className="rdr-end">
               <div className="rdr-end__seal">
@@ -748,7 +773,11 @@ export function Reader({
                 </span>
                 <div className="rdr-end__label">
                   <span className="rdr-end__title">
-                    {active ? 'بلغتَ ختام الترجمة' : 'تمت القراءة'}
+                    {active
+                      ? verified
+                        ? 'بلغتَ ختام الترجمة التحريرية'
+                        : 'بلغتَ ختام الترجمة'
+                      : 'تمت القراءة'}
                   </span>
                   <span className="rdr-end__sub">
                     {activeWords} كلمة · {minutesLabel(activeMinutes)} · {sourceConfig.name}
@@ -770,7 +799,14 @@ export function Reader({
                   </div>
                   {active ? (
                     <span className="rdr-sourcecard__note">
-                      تُرجم النص آلياً من الإنجليزية. النسخة الأصلية هي المرجع.
+                      {verified
+                        ? 'ترجمة تحريرية كاملة أُعدّت لهذا القارئ من النص الإنجليزي، والنسخة الأصلية هي المرجع.'
+                        : 'تُرجم النص آلياً من الإنجليزية. النسخة الأصلية هي المرجع.'}
+                    </span>
+                  ) : null}
+                  {!data && active ? (
+                    <span className="rdr-sourcecard__note">
+                      تعذّر الوصول إلى النص الأصلي في هذه اللحظة، والنسخة المحفوظة هنا كاملة.
                     </span>
                   ) : null}
                 </div>

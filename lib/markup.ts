@@ -14,6 +14,15 @@ const SOFT_CHUNK = 940;
 
 const VOID_TAGS = /^(br|hr|img|source|input|meta|link|area|base|col|embed|param|track|wbr)$/i;
 
+/**
+ * The DOM serializer leaves `&` bare inside attribute values, which is fine
+ * for a browser but invalid HTML. Escape only ampersands that do not already
+ * begin an entity, so query strings stay readable and re-running is a no-op.
+ */
+export function escapeBareAmpersands(html: string): string {
+  return html.replace(/&(?!(?:[a-zA-Z][a-zA-Z0-9]{1,31}|#\d{1,7}|#x[0-9a-fA-F]{1,6});)/g, '&amp;');
+}
+
 export function parseFragment(html: string): any {
   const { document } = parseHTML(
     `<!doctype html><html><body><div id="ff-root">${html}</div></body></html>`,
@@ -246,5 +255,5 @@ export function sanitize(html: string): string {
     if (!String(element.textContent ?? '').trim() && !element.querySelector('img')) element.remove();
   });
 
-  return String(root.innerHTML ?? '');
+  return escapeBareAmpersands(String(root.innerHTML ?? ''));
 }
